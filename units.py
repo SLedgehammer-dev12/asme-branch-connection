@@ -107,6 +107,30 @@ class UnitSystem:
     def temp_label(self, c: float, digits: int = 1) -> str:
         return f"{self.temp(c):.{digits}f} {self.TEMP_UNIT[self.system]}"
 
+    def fmt_length(self, mm: float, digits: Optional[int] = None) -> str:
+        d = (2 if not self.is_metric else 1) if digits is None else digits
+        return f"{self.length(mm):.{d}f} {self.LENGTH_UNIT[self.system]}"
+
+    def fmt_area(self, mm2: float, digits: Optional[int] = None) -> str:
+        d = (2 if not self.is_metric else 0) if digits is None else digits
+        return f"{self.area(mm2):.{d}f} {self.AREA_UNIT[self.system]}"
+
+    def fmt_pressure(self, mpa: float, digits: Optional[int] = None) -> str:
+        d = (1 if not self.is_metric else 2) if digits is None else digits
+        return f"{self.pressure(mpa):.{d}f} {self.PRESSURE_UNIT[self.system]}"
+
+    def fmt_stress(self, mpa: float, digits: Optional[int] = None) -> str:
+        d = (0 if not self.is_metric else 1) if digits is None else digits
+        return f"{self.pressure(mpa):.{d}f} {self.PRESSURE_UNIT[self.system]}"
+
+    def fmt_pressure_bar(self, bar: float, digits: Optional[int] = None) -> str:
+        if self.is_metric:
+            d = 1 if digits is None else digits
+            return f"{bar:.{d}f} bar"
+        psi = bar * 14.50377
+        d = 1 if digits is None else digits
+        return f"{psi:.{d}f} psi"
+
     def describe(self) -> Dict[str, str]:
         return {
             "system": self.system,

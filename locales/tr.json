@@ -55,5 +55,25 @@
   "report.checked": "Kontrol Eden Mühendis",
   "report.approved": "Onaylayan Mühendis",
   "report.download_html": "📥 Profesyonel Hesap Dosyasını (HTML / PDF Yazdırılabilir) İndir",
-  "report.download_pdf": "📄 PDF Hesap Föyü Oluştur ve İndir"
+  "report.download_pdf": "📄 PDF Hesap Föyü Oluştur ve İndir",
+
+  "analysis.header": "📊 ASME B31.8 Alan Telafisi ve Mühendislik Analizi",
+  "analysis.tab_2d": "📐 2D Ölçekli Kesit Çizimi",
+  "analysis.tab_3d": "🧊 3D CAD Modeli",
+  "analysis.tab_calc": "📑 Hesap İzi ve Kalınlıklar",
+  "analysis.tab_safety": "🛡️ Kaynak & Saha Testi Güvenliği",
+  "analysis.tab_metal": "🔬 Metalurji & Sour Service",
+  "analysis.a_req": "Gerekli Alan (A_req)",
+  "analysis.a_avail": "Mevcut Alan (A_avail)",
+  "analysis.d_hole": "Delik Çapı (d_hole)",
+  "analysis.l_eff": "Etkin Takviye Zonu (L_eff)",
+  "analysis.area_components": "Alan Bileşenleri",
+  "analysis.a1": "A1 (Ana Hat Fazlalığı)",
+  "analysis.a2": "A2 (Branşman Fazlalığı)",
+  "analysis.a3": "A3 (Kaynak Metali)",
+  "analysis.a4": "A4 (Takviye Pedi / Manşon)",
+  "analysis.pass": "✅ Yeterli (PASS)",
+  "analysis.fail": "❌ Takviye Gerekli (FAIL)",
+  "analysis.exempt": "✅ Standart Ürün Muafiyeti",
+  "analysis.dm_check": "🔍 Karar Matrisi Uyumluluk Kontrolü"
 }

@@ -18,6 +18,7 @@ from ui.ui_utils import show_engine_messages, render_trace_block
 from engine_math import compare_scenarios
 from units import UnitSystem
 from reporting.pdf import ReportMeta, build_pdf_report
+from i18n import t
 import fitting_database as db
 
 FITTING_MATERIALS_DB = db.FITTING_MATERIALS_BY_STANDARD
@@ -40,7 +41,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         return
 
     st.markdown("---")
-    st.subheader("📊 ASME B31.8 Alan Telafisi ve Mühendislik Analizi")
+    st.subheader(t("analysis.header", "📊 ASME B31.8 Alan Telafisi ve Mühendislik Analizi"))
 
     ar = analysis_results
     is_exempt = ar.get("is_exempt", False)
@@ -81,11 +82,14 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             "gereği alan telafisi üretici garantisi altındadır. İlave takviye hesabı opsiyoneldir."
         )
     elif not need_reinf:
-        st.success(f"✅ **Yeterli (PASS):** Mevcut alan ({ar['A_avail']:.0f} mm²), gerekli alanı ({ar['A_req']:.0f} mm²) tam olarak karşılamaktadır.")
+        st.success(
+            f"✅ **Yeterli (PASS):** Mevcut alan ({us.fmt_area(ar['A_avail'])}), gerekli alanı "
+            f"({us.fmt_area(ar['A_req'])}) tam olarak karşılamaktadır."
+        )
     else:
         st.error(
-            f"❌ **Takviye Gerekli (FAIL):** Eksik alan: {missing:.0f} mm². "
-            f"Mevcut: {ar['A_avail']:.0f} mm² < Gerekli: {ar['A_req']:.0f} mm²"
+            f"❌ **Takviye Gerekli (FAIL):** Eksik alan: {us.fmt_area(missing)}. "
+            f"Mevcut: {us.fmt_area(ar['A_avail'])} < Gerekli: {us.fmt_area(ar['A_req'])}"
         )
 
     # Otomatik Pad Boyutlandırma Önerisi
@@ -93,34 +97,34 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     if need_reinf and auto_pad.get("needed"):
         st.warning(
             f"💡 **Otomatik Takviye Pedi Önerisi (Auto-Size Pad):**\n"
-            f"Eksik {missing:.0f} mm² alanı kapatmak için gereken minimum Takviye Pedi: "
-            f"**T_pad = {auto_pad['T_pad_min']} mm**, **D_pad = {auto_pad['D_pad_min']} mm** (W_p = {auto_pad['W_p_min']} mm)."
+            f"Eksik {us.fmt_area(missing)} alanı kapatmak için gereken minimum Takviye Pedi: "
+            f"**T_pad = {us.fmt_length(auto_pad['T_pad_min'])}**, **D_pad = {us.fmt_length(auto_pad['D_pad_min'])}** (W_p = {us.fmt_length(auto_pad['W_p_min'])})."
         )
 
     # Ana metrikler (birim sistemi duyarlı; motor daima metric hesaplar)
     _len_txt = (lambda v: f"{v:.1f} mm") if us.is_metric else (lambda v: f"{us.length(v):.2f} in")
     _area_txt = (lambda v: f"{v:.0f} mm²") if us.is_metric else (lambda v: f"{us.area(v):.2f} in²")
-    _len_help = (lambda v: f"{us.length(v):.2f} in") if us.is_metric else (lambda v: f"{v:.1f} mm")
+    _len_help = (lambda v: f"{length_mm_to_in(v):.2f} in") if us.is_metric else (lambda v: f"{v:.1f} mm")
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Gerekli Alan (A_req)", _area_txt(ar['A_req']),
+    col1.metric(t("analysis.a_req", "Gerekli Alan (A_req)"), _area_txt(ar['A_req']),
                 help=f"Açı: {branch_angle_deg}° (d_opening = {_len_txt(ar.get('d_opening', ar.get('d_hole',0)))}) | {_len_help(ar.get('d_opening', ar.get('d_hole',0)))}")
-    col2.metric("Mevcut Alan (A_avail)", _area_txt(ar['A_avail']),
-                delta=f"{'✅ Yeterli' if not need_reinf else '❌ Eksik ' + _area_txt(missing)}")
-    col3.metric("Delik Çapı (d_hole)", _len_txt(ar['d_hole']), help=_len_help(ar['d_hole']))
-    col4.metric("Etkin Takviye Zonu (L_eff)", _len_txt(ar['L_eff']),
+    col2.metric(t("analysis.a_avail", "Mevcut Alan (A_avail)"), _area_txt(ar['A_avail']),
+                delta=f"{t('analysis.pass', '✅ Yeterli') if not need_reinf else t('analysis.fail', '❌ Eksik') + ' ' + _area_txt(missing)}")
+    col3.metric(t("analysis.d_hole", "Delik Çapı (d_hole)"), _len_txt(ar['d_hole']), help=_len_help(ar['d_hole']))
+    col4.metric(t("analysis.l_eff", "Etkin Takviye Zonu (L_eff)"), _len_txt(ar['L_eff']),
                 help="L_eff = min(L₁, L₂). A2 (branşman artı alanı) bu zon içinde sayılır. " + _len_help(ar['L_eff']))
 
     # Alan bileşenleri
-    st.markdown("#### Alan Bileşenleri")
+    st.markdown(f"#### {t('analysis.area_components', 'Alan Bileşenleri')}")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("A1 (Ana Boru)", _area_txt(ar['A1']),
+    c1.metric(t("analysis.a1", "A1 (Ana Boru)"), _area_txt(ar['A1']),
               help="Ana hat fazlalık alanı. Hot tap operasyonunda güvenlik için 0 alınır.")
-    c2.metric("A2 (Branşman)", _area_txt(ar['A2']),
+    c2.metric(t("analysis.a2", "A2 (Branşman)"), _area_txt(ar['A2']),
               help="Branşman borusu fazlalık alanı (L_eff = min(L₁,L₂) zonu içinde)")
-    c3.metric("A3 (Kaynak)", _area_txt(ar['A3']),
+    c3.metric(t("analysis.a3", "A3 (Kaynak)"), _area_txt(ar['A3']),
               help="Kaynak dikişi katkısı")
-    c4.metric("A4 (Pad/Sleeve)", _area_txt(ar['A4']),
+    c4.metric(t("analysis.a4", "A4 (Pad/Sleeve)"), _area_txt(ar['A4']),
               help="Takviye pedi veya manşon katkısı")
 
     # Alan telafisi hesap detayları (motorun ürettiği sayısal ikame — area_details)
@@ -140,20 +144,20 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 note = f" — _{c['note']}_" if c.get("note") else ""
                 st.markdown(
                     f"- **{c.get('code', '')}** ({c.get('label', '')}) = "
-                    f"{c.get('value', '-')} mm²: `{c.get('formula', '')}`{note}"
+                    f"{c.get('value', '-')} {us.AREA_UNIT[us.system]}: `{c.get('formula', '')}`{note}"
                 )
             st.caption(
-                f"A_req = {ad.get('A_req', '-')} mm² | A_avail = {ad.get('A_avail', '-')} mm²"
+                f"A_req = {ad.get('A_req', '-')} {us.AREA_UNIT[us.system]} | A_avail = {ad.get('A_avail', '-')} {us.AREA_UNIT[us.system]}"
             )
             st.caption(ad.get("basis", ""))
 
     # 2D & 3D Dinamik CAD Çizim Sekmeleri
     tab_diag, tab_3d, tab_calc, tab_safety, tab_metal = st.tabs([
-        "📐 2D Ölçekli Kesit Çizimi",
-        "🧊 3D CAD Modeli",
-        "📑 Hesap İzi ve Kalınlıklar",
-        "🛡️ Kaynak & Saha Testi Güvenliği",
-        "🔬 Metalurji & Sour Service",
+        t("analysis.tab_2d", "📐 2D Ölçekli Kesit Çizimi"),
+        t("analysis.tab_3d", "🧊 3D CAD Modeli"),
+        t("analysis.tab_calc", "📑 Hesap İzi ve Kalınlıklar"),
+        t("analysis.tab_safety", "🛡️ Kaynak & Saha Testi Güvenliği"),
+        t("analysis.tab_metal", "🔬 Metalurji & Sour Service"),
     ])
     pad_p = eng_kwargs.get("pad_props", {})
     weld_l = eng_kwargs.get("weld_legs", {})
@@ -198,18 +202,18 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                     else:
                         st.markdown(f"- {txt}")
             else:
-                st.markdown(f"- L₁ = 2.5 × wt_h_net = {ar['L1']:.2f} mm")
-                st.markdown(f"- L₂ = 2.5 × wt_b_net + T_s = {ar['L2']:.2f} mm")
-                st.markdown(f"- **L_eff = min(L₁, L₂) = {ar['L_eff']:.2f} mm**")
+                st.markdown(f"- L₁ = 2.5 × wt_h_net = {us.fmt_length(ar['L1'])}")
+                st.markdown(f"- L₂ = 2.5 × wt_b_net + T_s = {us.fmt_length(ar['L2'])}")
+                st.markdown(f"- **L_eff = min(L₁, L₂) = {us.fmt_length(ar['L_eff'])}**")
             st.markdown(f"- f_branch = {ar['f_branch']:.3f} | f_sleeve = {ar['f_sleeve']:.3f}")
-            st.markdown(f"- Branş Açısı β = {branch_angle_deg}° (Açıklık d_opening = {ar.get('d_opening', ar.get('d_hole',0)):.1f} mm)")
+            st.markdown(f"- Branş Açısı β = {branch_angle_deg}° (Açıklık d_opening = {us.fmt_length(ar.get('d_opening', ar.get('d_hole',0)))})")
         with col_b:
             st.markdown(f"**Kalınlık ve Dikiş Analizi ({thickness_basis.upper()} Baz):**")
-            st.markdown(f"- t_req (Ana Hat) = {ar['t_h_mm']:.3f} mm (E_h = {ar.get('E_h', 1.0):.2f}) | Satın Alma: **{ar.get('t_order_h_mm', 0):.3f} mm**")
-            st.markdown(f"- t_req (Branşman) = {ar['t_b_mm']:.3f} mm (E_b = {ar.get('E_b', 1.0):.2f}) | Satın Alma: **{ar.get('t_order_b_mm', 0):.3f} mm**")
-            st.markdown(f"- WT_net (Ana Hat) = {ar['wt_h_net']:.3f} mm (Hadde tol: %{mill_tol_percent})")
-            st.markdown(f"- WT_net (Branşman) = {ar['wt_b_net']:.3f} mm (Hadde tol: %{mill_tol_percent})")
-            st.markdown(f"- W_p (Efektif Pad Genişliği) = {ar['W_p']:.2f} mm")
+            st.markdown(f"- t_req (Ana Hat) = {us.fmt_length(ar['t_h_mm'], 3)} (E_h = {ar.get('E_h', 1.0):.2f}) | Satın Alma: **{us.fmt_length(ar.get('t_order_h_mm', 0), 3)}**")
+            st.markdown(f"- t_req (Branşman) = {us.fmt_length(ar['t_b_mm'], 3)} (E_b = {ar.get('E_b', 1.0):.2f}) | Satın Alma: **{us.fmt_length(ar.get('t_order_b_mm', 0), 3)}**")
+            st.markdown(f"- WT_net (Ana Hat) = {us.fmt_length(ar['wt_h_net'], 3)} (Hadde tol: %{mill_tol_percent})")
+            st.markdown(f"- WT_net (Branşman) = {us.fmt_length(ar['wt_b_net'], 3)} (Hadde tol: %{mill_tol_percent})")
+            st.markdown(f"- W_p (Efektif Pad Genişliği) = {us.fmt_length(ar['W_p'])}")
 
     with tab_safety:
         st.markdown("##### ASME B31.8-2025 Fig. I-1.1-1 / I-1.1-4 Kaynak Boyutlandırma ve Saha Testi")
@@ -220,15 +224,17 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         with c_w1:
             st.info(
                 f"**Kaynak Boyutlandırma Kontrolü (ASME B31.8-2025 Fig. I-1.1-1):**\n"
-                f"- Min. Kaynak Boğazı: **{min_w.get('t_c_min',0):.1f} mm** (0.707 × bacak)\n"
-                f"- Önerilen Min. Branşman Bacağı ($W_1$): **{min_w.get('w_inner_min',0):.1f} mm** (3B/8, min 6.35 mm)\n"
-                f"- Önerilen Min. Pad/Manşon Bacağı ($w_{{outer}}$): **{min_w.get('w_outer_min',0):.1f} mm**"
+                f"- Min. Kaynak Boğazı: **{us.fmt_length(min_w.get('t_c_min',0))}** (0.707 × bacak)\n"
+                f"- Önerilen Min. Branşman Bacağı ($W_1$): **{us.fmt_length(min_w.get('w_inner_min',0))}** (3B/8, min {us.fmt_length(6.35)})\n"
+                f"- Önerilen Min. Pad/Manşon Bacağı ($w_{{outer}}$): **{us.fmt_length(min_w.get('w_outer_min',0))}**"
             )
         with c_w2:
+            test_p_str = us.fmt_pressure_bar(hydro.get('P_test_bar', 0)) if us.is_metric else us.fmt_pressure(hydro.get('P_test_MPa', 0))
+            test_stress_str = us.fmt_stress(hydro.get('test_stress_MPa', 0))
             st.info(
                 f"**Hidrostatik Saha Testi Analizi (Para 841.3.2):**\n"
-                f"- Test Basıncı: **{hydro.get('P_test_bar',0):.1f} bar** ({hydro.get('P_test_MPa',0):.2f} MPa, {hydro.get('test_factor',1.25)}x MAOP)\n"
-                f"- Test Gerilmesi: **{hydro.get('test_stress_MPa',0):.1f} MPa** (%{hydro.get('stress_smys_ratio',0)*100:.1f} SMYS)\n"
+                f"- Test Basıncı: **{test_p_str}** ({hydro.get('test_factor',1.25)}x MAOP)\n"
+                f"- Test Gerilmesi: **{test_stress_str}** (%{hydro.get('stress_smys_ratio',0)*100:.1f} SMYS)\n"
                 f"- Durum: **{hydro.get('status','OK')}**"
             )
         if ar.get("weep_hole_spec"):
@@ -242,9 +248,13 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.markdown("##### 🔥 Hot Tap Güvenlik & Basınç Analizi (API RP 2201 / Battelle)")
             c1, c2 = st.columns(2)
             with c1:
-                st.metric("Güvenli Maks. Basınç (P_safe)", f"{ht.get('P_safe_MPa','-')} MPa",
+                p_safe_val = ht.get('P_safe_MPa')
+                p_safe_str = us.fmt_pressure(p_safe_val) if isinstance(p_safe_val, (int, float)) else f"{p_safe_val} MPa"
+                t_eff_val = ht.get('t_effective_mm')
+                t_eff_str = us.fmt_length(t_eff_val) if isinstance(t_eff_val, (int, float)) else f"{t_eff_val} mm"
+                st.metric("Güvenli Maks. Basınç (P_safe)", p_safe_str,
                           help="P_safe = 2 × S_allow × (t_net − d_pen) / D")
-                st.metric("Etkili Kalan Kalınlık (t_eff)", f"{ht.get('t_effective_mm','-')} mm")
+                st.metric("Etkili Kalan Kalınlık (t_eff)", t_eff_str)
                 st.metric("Basınç Derating Oranı", f"{ht.get('derating_ratio','-')}x")
                 if not ht.get("pass", False):
                     st.error("❌ İşletme basıncı P_safe'i aşıyor — canlı hat kaynağı öncesi basınç düşürme GEREKLİ.")
@@ -261,7 +271,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 f"HICC riski: **{flow.get('hicc_risk','-')}**."
             )
             if ht.get("cutter_max_od_mm") is not None:
-                st.caption(f"🛠️ Cutter: maks. cutter OD ≤ {ht['cutter_max_od_mm']:.1f} mm (branşman ID)")
+                st.caption(f"🛠️ Cutter: maks. cutter OD ≤ {us.fmt_length(ht['cutter_max_od_mm'])} (branşman ID)")
 
         # Split Tee / Full Encirclement Sleeve (ASME B31.8-2025)
         st_res = ar.get("split_tee")
@@ -270,24 +280,24 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.markdown("##### 🧩 Split Tee / Full Encirclement Sleeve Doğrulaması (ASME B31.8-2025)")
             c1, c2, c3 = st.columns(3)
             with c1:
-                st.metric("A_req (gerekli)", f"{st_res.get('A_R','-')} mm²")
+                st.metric("A_req (gerekli)", us.fmt_area(float(st_res.get('A_R', 0))))
             with c2:
-                st.metric("A_avail (mevcut)", f"{st_res.get('A_avail','-')} mm²",
-                          delta=f"A1={st_res.get('A1','-')}, A2={st_res.get('A2','-')}, A4={st_res.get('A4','-')}")
+                st.metric("A_avail (mevcut)", us.fmt_area(float(st_res.get('A_avail', 0))),
+                          delta=f"A1={us.fmt_area(float(st_res.get('A1', 0)))}, A2={us.fmt_area(float(st_res.get('A2', 0)))}, A4={us.fmt_area(float(st_res.get('A4', 0)))}")
             with c3:
-                st.metric("Manşon (T / boy)", f"{st_res.get('T_sleeve_mm','-')} / {st_res.get('sleeve_length_mm','-')} mm")
+                st.metric("Manşon (T / boy)", f"{us.fmt_length(float(st_res.get('T_sleeve_mm', 0)))} / {us.fmt_length(float(st_res.get('sleeve_length_mm', 0)))}")
             if st_res.get("pass"):
                 st.success(f"✅ Alan yöntemi UYGUN (Appendix F): A_avail ≥ A_req.")
             else:
-                st.error(f"❌ YETERSİZ: Eksik alan {st_res.get('Missing','-')} mm² — manşon kalınlığı/boyu artırılmalıdır.")
+                st.error(f"❌ YETERSİZ: Eksik alan {us.fmt_area(float(st_res.get('Missing', 0)))} — manşon kalınlığı/boyu artırılmalıdır.")
             pe = st_res.get("pressurized")
             if pe:
                 st.markdown("**831.4.2(j) Basınçlı Hot Tap Tee Manşon Uç Tasarımı (Fig. I-1.1-4):**")
                 pc1, pc2, pc3, pc4 = st.columns(4)
-                pc1.metric("Hoop Kalınlığı (t_hoop)", f"{pe.get('t_hoop_mm','-')} mm")
-                pc2.metric("Uç Kaynak Bacağı", f"{pe.get('end_fillet_leg_min_mm','-')}–{pe.get('end_fillet_leg_max_mm','-')} mm")
-                pc3.metric("Etkin Boğaz", f"{pe.get('effective_throat_min_mm','-')}–{pe.get('effective_throat_max_mm','-')} mm")
-                pc4.metric("Uç Yüz Limiti", f"≤ {pe.get('end_face_limit_mm','-')} mm")
+                pc1.metric("Hoop Kalınlığı (t_hoop)", us.fmt_length(float(pe.get('t_hoop_mm', 0))))
+                pc2.metric("Uç Kaynak Bacağı", f"{us.fmt_length(float(pe.get('end_fillet_leg_min_mm', 0)))}–{us.fmt_length(float(pe.get('end_fillet_leg_max_mm', 0)))}")
+                pc3.metric("Etkin Boğaz", f"{us.fmt_length(float(pe.get('effective_throat_min_mm', 0)))}–{us.fmt_length(float(pe.get('effective_throat_max_mm', 0)))}")
+                pc4.metric("Uç Yüz Limiti", f"≤ {us.fmt_length(float(pe.get('end_face_limit_mm', 0)))}")
                 if pe.get("pass"):
                     st.success(f"✅ {pe.get('recommendation','')}")
                 else:
@@ -344,7 +354,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         comparison = _evaluate_selected_fitting_against_recommendations(
             selected_fitting, dm_res.get("Recommendations", [])
         )
-        st.markdown("#### 🔍 Karar Matrisi Uyumluluk Kontrolü")
+        st.markdown(f"#### {t('analysis.dm_check', '🔍 Karar Matrisi Uyumluluk Kontrolü')}")
         if comparison["matches_decision_matrix"]:
             st.success(f"✅ Seçilen fitting ({selected_fitting}), karar matrisi önerileri ile tam uyumludur.")
         else:

@@ -55,5 +55,25 @@
   "report.checked": "Checked by",
   "report.approved": "Approved by",
   "report.download_html": "📥 Download Professional Calculation Dossier (HTML / PDF Printable)",
-  "report.download_pdf": "📄 Create and Download PDF Dossier"
+  "report.download_pdf": "📄 Create and Download PDF Dossier",
+
+  "analysis.header": "📊 ASME B31.8 Area Replacement & Engineering Analysis",
+  "analysis.tab_2d": "📐 2D Scaled Cross-Section Drawing",
+  "analysis.tab_3d": "🧊 3D CAD Model",
+  "analysis.tab_calc": "📑 Calculation Trace & Thicknesses",
+  "analysis.tab_safety": "🛡️ Weld & Field Test Safety",
+  "analysis.tab_metal": "🔬 Metallurgy & Sour Service",
+  "analysis.a_req": "Required Area (A_req)",
+  "analysis.a_avail": "Available Area (A_avail)",
+  "analysis.d_hole": "Hole Diameter (d_hole)",
+  "analysis.l_eff": "Effective Reinforcement Zone (L_eff)",
+  "analysis.area_components": "Area Components",
+  "analysis.a1": "A1 (Run Pipe)",
+  "analysis.a2": "A2 (Branch Pipe)",
+  "analysis.a3": "A3 (Weld Metal)",
+  "analysis.a4": "A4 (Pad/Sleeve)",
+  "analysis.pass": "✅ Adequate (PASS)",
+  "analysis.fail": "❌ Reinforcement Required (FAIL)",
+  "analysis.exempt": "✅ Standard Product Exemption",
+  "analysis.dm_check": "🔍 Decision Matrix Compliance Check"
 }

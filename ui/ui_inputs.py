@@ -217,10 +217,21 @@ def render_pipe_inputs():
         r_seam = st.selectbox("Dikiş / İmalat Tipi (Seam Type)", seam_options, index=0, key="r_seam")
         r_E = engine.get_joint_factor(r_seam)
 
+        r_nominal_smys = float(PIPE_MATERIALS_DB[r_std][r_grd])
+        r_smys = st.number_input(
+            "Ana Hat SMYS (MPa)",
+            min_value=50.0,
+            max_value=1200.0,
+            value=r_nominal_smys,
+            step=5.0,
+            key=f"r_smys_{r_std}_{r_grd}",
+            help="Standart katalogdan otomatik doldurulur; derated veya özel boru için değiştirilebilir.",
+        )
+
         run_data = {
             "OD_mm": NPS_OD_MM.get(r_nps, 0),
             "WT_mm": parse_wt(r_wt_str),
-            "SMYS_MPa": PIPE_MATERIALS_DB[r_std][r_grd],
+            "SMYS_MPa": r_smys,
             "Grade": r_grd,
             "Standard": r_std,
             "NPS": r_nps,
@@ -246,10 +257,21 @@ def render_pipe_inputs():
         b_seam = st.selectbox("Dikiş / İmalat Tipi (Seam Type)", seam_options, index=0, key="b_seam")
         b_E = engine.get_joint_factor(b_seam)
 
+        b_nominal_smys = float(PIPE_MATERIALS_DB[b_std][b_grd])
+        b_smys = st.number_input(
+            "Branşman SMYS (MPa)",
+            min_value=50.0,
+            max_value=1200.0,
+            value=b_nominal_smys,
+            step=5.0,
+            key=f"b_smys_{b_std}_{b_grd}",
+            help="Standart katalogdan otomatik doldurulur; derated veya özel boru için değiştirilebilir.",
+        )
+
         branch_data = {
             "OD_mm": NPS_OD_MM.get(b_nps, 0),
             "WT_mm": parse_wt(b_wt_str),
-            "SMYS_MPa": PIPE_MATERIALS_DB[b_std][b_grd],
+            "SMYS_MPa": b_smys,
             "Grade": b_grd,
             "Standard": b_std,
             "NPS": b_nps,

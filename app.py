@@ -318,18 +318,7 @@ def run_application():
         )
         st.session_state.dm_results = dm_res
 
-        # 2. Results Display (show before inputs if already computed)
-        if st.session_state.analysis_results is not None:
-            render_analysis_results(
-                st.session_state.analysis_results,
-                dm_res,
-                run_data,
-                branch_data,
-                st.session_state.get("selected_fitting", ""),
-                st.session_state.eng_kwargs or {},
-            )
-
-        # 3. Fitting Configuration Inputs
+        # 2. Fitting Configuration Inputs (Step 2 form exclusively)
         render_fitting_analysis(
             dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
             CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
