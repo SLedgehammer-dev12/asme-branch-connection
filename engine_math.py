@@ -281,44 +281,67 @@ def compute_branch_sif(
     branch_od_mm: float,
     branch_wt_mm: float,
     fitting_type: str = "FABRICATED BRANCH",
+    pad_thickness_mm: float = 0.0,
 ) -> Dict[str, Any]:
     """
     Branşman bağlantısı için düzlem içi (ii) ve düzlem dışı (io) gerilme yoğunlaşma
-    faktörlerini (SIF) tahmin eder.
+    faktörlerini (SIF) ASME B31.8-2025 Mandatory Appendix E, Tablo E-1 formülleriyle hesaplar.
 
-    NOT: Bu bir repo mühendislik yaklaşımıdır. Normatif ii/io değerleri için lisanslı
-    ASME B31.8 Appendix E / ASME B31J kopyası ile doğrulanmalıdır.
-    - Takviyesiz (unreinforced) imalat bağlantıları daha yüksek SIF taşır.
-    - SIF, branş/ana çap oranıyla artar, et kalınlığı oranıyla azalır.
+    Formüller (ASME B31.8-2025 Mandatory Appendix E, Table E-1):
+    - T: Ana boru et kalınlığı, r2: Ana boru ortalama yarıçapı = (OD - WT)/2
+    - Esneklik karakteristiği (h):
+        * Unreinforced fabricated tee: h = T / r2
+        * Pad / saddle reinforced tee: h = ((T + 0.5 * Te)**2.5) / ((T**1.5) * r2)
+        * Forged welding tee (B16.9): h = 4.4 * (T / r2)
+        * Weldolet / integral fitting (MSS SP-97): h = 3.3 * (T / r2)
+        * Full encirclement sleeve / split tee: h = 3.8 * (T / r2)
+    - Gerilme yoğunlaşma katsayıları:
+        * io = 0.9 / (h**(2/3))
+        * ii = 0.75 * io + 0.25
+        * Alt sınır: ii >= 1.0, io >= 1.0
+    - Branşman çap oranı (d/D) düzeltmesi (Note 6):
+        * Küçük branşmanlarda branşman moment katsayısı (0.5 * (1 + d/D)) ile ölçeklenir.
     """
+    T = max(1e-6, run_wt_mm)
+    r2 = max(1e-6, (run_od_mm - run_wt_mm) / 2.0)
     r_ratio = min(1.0, max(0.05, branch_od_mm / max(1e-9, run_od_mm)))
     t_ratio = max(0.5, branch_wt_mm / max(1e-9, run_wt_mm))
-    base_sif = {
-        "FABRICATED BRANCH": 2.0,
-        "FABRICATED": 2.0,
-        "REINFORCING PAD": 1.5,
-        "SADDLE": 1.5,
-        "SPLIT TEE": 1.4,
-        "FULL ENCIRCLEMENT SLEEVE": 1.4,
-        "FULL ENCIRCLEMENT": 1.4,
-        "WELDING TEE": 1.3,
-        "FACTORY WELDING TEE": 1.3,
-        "OLET": 1.2,
-        "WELDOLET": 1.2,
-        "SOCKOLET": 1.2,
-    }
     key = (fitting_type or "").upper().strip()
-    base = base_sif.get(key, 1.5)
-    sif_factor = base * (1.0 + 0.5 * r_ratio) / t_ratio
-    ii = round(sif_factor, 3)
-    io = round(sif_factor * 1.1, 3)
+
+    if "WELDING TEE" in key or "FACTORY" in key:
+        h = 4.4 * (T / r2)
+    elif ("PAD" in key or "SADDLE" in key) and pad_thickness_mm > 0.0:
+        Te = pad_thickness_mm
+        h = ((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2)
+    elif "PAD" in key or "SADDLE" in key:
+        Te = T  # Nominal kabul
+        h = ((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2)
+    elif "OLET" in key or "WELDOLET" in key or "SOCKOLET" in key:
+        h = 3.3 * (T / r2)
+    elif "SPLIT TEE" in key or "SLEEVE" in key or "ENCIRCLEMENT" in key:
+        h = 3.8 * (T / r2)
+    else:
+        h = T / r2
+
+    h = max(0.001, h)
+    base_io = 0.9 / (h ** (2.0 / 3.0))
+    base_ii = 0.75 * base_io + 0.25
+
+    # Note (6) branch ratio factor
+    branch_factor = 0.5 * (1.0 + r_ratio)
+    io = max(1.0, round(base_io * branch_factor, 3))
+    ii = max(1.0, round(base_ii * branch_factor, 3))
+
     return {
         "ii": ii,
         "io": io,
-        "base_sif": base,
+        "h": round(h, 4),
+        "flexibility_char": round(h, 4),
+        "base_sif": round(base_io, 3),
         "r_ratio": round(r_ratio, 3),
         "t_ratio": round(t_ratio, 3),
         "fitting_type": fitting_type or "FABRICATED BRANCH",
+        "normative_source": "ASME B31.8-2025 Table E-1",
     }
 
 

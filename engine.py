@@ -33,18 +33,19 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDOLET / PAD / SADDLE",
                 "Priority": "Primary",
-                "Desc": "Stres > %50, d/D <= %25. Pad/Saddle veya Weldolet tipi takviye uyumludur. Ref: 831.4.1, 831.4.2(d), 831.4.2(i)",
+                "Desc": "Stres > %50, d/D <= %25. Pad/Saddle veya Weldolet tipi takviye uyumludur. Ref: 831.4.1, 831.4.2(c), 831.4.2(d)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(c) - Tam Kuşatma Takviye Elemanı",
-            "831.4.2(d) - Küçük Çaplı Branş (Takviye Hesabı Gerekmez)",
+            "831.4.2(c) - Tam Kuşatma / Ped / Eyer / Weldolet",
+            "831.4.2(d) - Küçük Çaplı Branş İstisnası",
+            "831.4.2(e) - Kaynak Detayları (Appendix I)",
         ],
         "Assumptions": [
             "Kaynak kalitesi QW-482'ye uygunluk sağlanmalı",
             "Pad/Saddle tasarımı piping code ile uyumlu olmalı",
-            "Weldolet fabrika ürünü olmalı (ASTM B16.11 veya eşdeğeri)",
+            "Weldolet fabrika ürünü olmalı (ASTM B16.11 veya MSS SP-97)",
         ],
     },
     {
@@ -60,13 +61,13 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDING TEE / PAD / SADDLE / WELDOLET",
                 "Priority": "Primary",
-                "Desc": "Stres > %50, d/D 25-50%. Takviye tee veya pad/saddle kullanımı uygundur. Ref: 831.4.1, 831.4.2(i)",
+                "Desc": "Stres > %50, d/D 25-50%. Dövme tee tercih edilir; tam manşon, eyer veya ped kullanılabilir. Ref: 831.4.1, 831.4.2(b)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(c) - Tam Kuşatma Takviye Elemanı",
-            "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
+            "831.4.2(b) - Dövme Çelik Tee / Tam Kuşatma / Ped / Eyer",
+            "831.4.2(e) - Kaynak Detayları (Appendix I)",
         ],
         "Assumptions": [
             "Welding Tee fabrika ürünü olabilir",
@@ -88,12 +89,12 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FULL ENCIRCLEMENT SPLIT TEE",
                 "Priority": "Mandatory",
-                "Desc": "Stres > %50 ve d/D > %50 için Hot Tap uygulamasında complete encirclement gereklidir. Ref: 831.4.1, 831.4.2(c), 831.4.2(j)",
+                "Desc": "Stres > %50 ve d/D > %50 için Hot Tap uygulamasında complete encirclement split tee zorunludur. Lokal ped/eyer kesinlikle yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(j)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(a) - Proven Design Dövme Çelik Tee (Muafiyet)",
+            "831.4.2(a) - Dövme Çelik Tee / Tam Manşon Zorunlu (Lokal Ped Yasaktır)",
             "831.4.2(e) - Kaynak Detayları (Appendix I)",
             "831.4.2(j) - Hot Tap / Plugging Tee Tipi Fittings",
         ],
@@ -101,7 +102,7 @@ DECISION_MATRIX_RULES = [
             "Hot Tap operasyonu sertifikalanmış teknisyen tarafından yapılmalı",
             "Split tee tasarımı FEA ile doğrulanmalı",
             "Yüksek stres + Hot Tap kombinasyonu en kritik durumdur",
-            "API 16RV standartları uygulanmalı",
+            "API RP 2201 ve API 1104 Annex B standartları uygulanmalı",
         ],
     },
     {
@@ -117,22 +118,22 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FACTORY WELDING TEE (B16.9)",
                 "Priority": "Primary",
-                "Desc": "Stres > %50 ve d/D > %50. Smoothly contoured factory tee tercih edilir; localized pad/saddle uygun değildir. Ref: 831.4.1, 831.4.2(a), 831.4.2(c)",
+                "Desc": "Stres > %50 ve d/D > %50. Smoothly contoured dövme tee tercih edilir; localized pad/saddle KESİNLİKLE YASAKTIR. Ref: 831.4.1, 831.4.2(a)",
             },
             {
                 "Type": "FULL ENCIRCLEMENT SLEEVE/TEE",
                 "Priority": "Alternative",
-                "Desc": "Fabrika tee mümkün değilse complete encirclement uygulanmalı. Ref: 831.4.1, 831.4.2(a), 831.4.2(c)",
+                "Desc": "Fabrika tee mümkün değilse complete encirclement uygulanmalı. Lokal ped yasaktır. Ref: 831.4.1, 831.4.2(a)",
             },
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(a) - Proven Design Dövme Çelik Tee (Muafiyet)",
-            "831.4.2(c) - Tam Kuşatma Takviye Elemanı",
+            "831.4.2(a) - Dövme Çelik Tee / Tam Manşon Zorunlu (Lokal Ped Yasaktır)",
+            "831.4.2(e) - Kaynak Detayları (Appendix I)",
         ],
         "Assumptions": [
             "B16.9 Welding Tee ASME B16.9 standartına uyumlu olmalı",
-            "Fabrika ürünü sertifika sı ve test raporları sağlanmalı",
+            "Fabrika ürünü sertifikası ve test raporları sağlanmalı",
             "Büyük branş çapında factory ürün tedarik edilebilirse tercih edilmeli",
         ],
     },
@@ -154,8 +155,8 @@ DECISION_MATRIX_RULES = [
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(b) - Proven Design Tee (Orta Stres)",
-            "831.4.2(d) - Küçük Çaplı Branş (Takviye Hesabı Gerekmez)",
+            "831.4.2(d) - Küçük Çaplı Branş İstisnası",
+            "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
         ],
         "Assumptions": [
             "Orta stres seviyesinde çeşitli fitting seçenekleri geçerli",
@@ -181,8 +182,8 @@ DECISION_MATRIX_RULES = [
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(b) - Proven Design Tee (Orta Stres)",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
+            "831.4.2(e) - Kaynak Detayları (Appendix I)",
         ],
         "Assumptions": [
             "Orta-büyük branş çapında çeşitli seçenekler mevcuttur",
@@ -237,7 +238,7 @@ DECISION_MATRIX_RULES = [
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(b) - Proven Design Tee (Orta Stres)",
+            "831.4.2(h) - Takviye Elemanı Gerektiğinde (Büyük Çap / Orta Stres)",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
         ],
         "Assumptions": [
@@ -259,13 +260,13 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FABRICATED BRANCH / OLET / TEE",
                 "Priority": "Primary",
-                "Desc": "Stres <= %20. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır. Ref: 831.4.1, 831.4.2(g)",
+                "Desc": "Stres <= %20. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır (d/D > 0.5 durumunda 831.4.2(h) kuralı geçerlidir). Ref: 831.4.1, 831.4.2(g), 831.4.2(h)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(g) - Takviyenin Zorunlu Olmadığı Durumlar",
-            "831.4.2(g) - Takviyenin Zorunlu Olmadığı Durumlar",
+            "831.4.2(h) - Takviye Yarım Çevreyi Aştığında Tam Kuşatma Zorunlu",
         ],
         "Assumptions": [
             "Düşük stres seviyesinde maksimum ekonomi sağlanabilir",
@@ -1653,7 +1654,9 @@ def propose_fitting_dimensions(
             count_pipe_metal=False,
             opening_od_mm=branch.get("OD_mm", 0.0),
         )
-        eff_len = max(0.0, min(zone_length, zone_length) - d_hole)  # = d_hole
+        branch_od = float(branch.get("OD_mm", 0.0) or 0.0)
+        cutout_opening = max(d_hole, branch_od)
+        eff_len = max(0.0, zone_length - cutout_opening)
         T_from_area = (
             base["Missing"] / (eff_len * terms["f_sleeve"])
             if eff_len > 0 and terms["f_sleeve"] > 0
@@ -2260,11 +2263,12 @@ class PipelineExpertEngine:
         t_order_h = dm_res.get("t_order_h_mm", (t_req_h + self.CA_mm) / tol_factor)
         t_order_b = dm_res.get("t_order_b_mm", (t_req_b + self.CA_mm) / tol_factor)
 
-        # SIF ve birleşik gerilme (harici yükler dahil olmadığında muhafazakar baz)
+        pad_t = self.pad_props.get("T_pad", 0.0) if getattr(self, "pad_props", None) else 0.0
         sif = compute_branch_sif(
             run_od_mm=run["OD_mm"], run_wt_mm=wt_h_net,
             branch_od_mm=branch["OD_mm"], branch_wt_mm=wt_b_net,
             fitting_type=selected_fitting_type or "FABRICATED BRANCH",
+            pad_thickness_mm=pad_t,
         )
         hoop_stress = (self.P_MPa * run["OD_mm"]) / (2.0 * max(wt_h_net, 1e-9))
         allowable = run["SMYS_MPa"] * self.F * self.E * self.T
@@ -2395,6 +2399,7 @@ class PipelineExpertEngine:
             "mill_tol_percent": self.mill_tol_percent,
             "thickness_basis": self.thickness_basis,
             "branch_angle_deg": self.branch_angle_deg,
+            "branch_angle_warning": ("CRITICAL_FEA_REQUIRED" if beta_fea_warning else "INDIVIDUAL_STUDY_REQUIRED" if beta_weakening_warning else None),
             "L_eff": L_reinforcement,
             "L1": L_1,
             "L2": L_2,

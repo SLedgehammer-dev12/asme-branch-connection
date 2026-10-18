@@ -21,27 +21,30 @@ ASME_CLAUSE_REFERENCES = {
         ],
     },
     "831.4.2(a)": {
-        "title": "Proven Design Dövme Çelik Tee (Muafiyet)",
-        "description": "Proven design, düzgün profilli (smoothly contoured) dövme çelik tee'ler için ilave alan telafisi aranmaz.",
+        "title": "Dövme Çelik Tee / Tam Manşon Zorunlu (Lokal Ped Yasaktır)",
+        "description": "Stres > %50 ve d/D > 0.50: Düzgün profilli dövme çelik tee tercih edilir; mevcut hatta veya tee uygulanamadığında tam kuşatma manşon zorunludur. Ped, kısmi eyer veya diğer lokal takviyeler KESİNLİKLE YASAKTIR.",
         "requirements": [
-            "Üretici kalifikasyonu / proof test dokümantasyonu sağlanmalı",
-            "Malzeme ve boyut standartları (ör. ASME B16.9) doğrulanmalı",
+            "Düzgün profilli dövme çelik tee (ASME B16.9) tercih edilir",
+            "Tee uygulanamıyorsa veya canlı hatta tam kuşatma manşon (complete encirclement) zorunludur",
+            "Ped, eyer veya diğer lokal takviye elemanları KESİNLİKLE KULLANILAMAZ",
         ],
     },
     "831.4.2(b)": {
-        "title": "Proven Design Tee — Orta Stres Uygulamaları",
-        "description": "Orta gerilme seviyelerinde proven design tee kullanımı; tasarım gereksinimlerini karşılaması şartıyla.",
+        "title": "Dövme Çelik Tee / Tam Kuşatma / Ped / Eyer (Stres > %50, d/D %25-%50)",
+        "description": "Stres > %50 ve d/D %25-%50: Düzgün profilli dövme tee tercih edilir; alternatif olarak tam manşon, eyer veya ped kullanılabilir.",
         "requirements": [
-            "Tasarım koşullarını karşıladığı kanıtlanmalı",
-            "Kaynak detayları Appendix I ile uyumlu olmalı",
+            "Dövme çelik tee tercih edilir",
+            "Alternatif olarak tam kuşatma, ped veya eyer kullanılabilir",
+            "Ped/eyer sürekli kaynak ile ana hatta bağlanmalıdır",
         ],
     },
     "831.4.2(c)": {
-        "title": "Tam Kuşatma (Complete Encirclement) Takviye Elemanı",
-        "description": "Takviye elemanı tam kuşatma tipinde olabilir; tee altındaki boru metali takviye sayılmaz.",
+        "title": "Tam Kuşatma / Ped / Eyer / Weldolet (Stres > %50, d/D <= %25)",
+        "description": "Stres > %50 ve d/D <= %25: Takviye elemanı tam kuşatma, ped, eyer veya weldolet olabilir; kaynak bacak sınırları uygulanır.",
         "requirements": [
-            "Appendix F alan yöntemi uygulanır",
-            "Fig. I-1.1-3 Note (1): tee altındaki boru metali takviye sağlamaz",
+            "Tam kuşatma, ped, eyer veya weldolet kullanılabilir",
+            "Takviye elemanı kalınlığı ana hat kalınlığının 1.5 katını aşmamalıdır",
+            "Kaynak detayları Appendix I ile uyumlu olmalıdır",
         ],
     },
     "831.4.2(d)": {
@@ -75,11 +78,11 @@ ASME_CLAUSE_REFERENCES = {
         ],
     },
     "831.4.2(h)": {
-        "title": "Takviye Elemanı Gerektiğinde (Büyük Çap / Orta Stres)",
-        "description": "Takviye elemanı gereken durumlarda tip seçimi ve tasarım koşulları.",
+        "title": "Takviye Yarım Çevreyi Aştığında (Tam Kuşatma / Tee Zorunlu)",
+        "description": "Takviye elemanı gerekiyorsa ve ana boru çevresinin yarısından fazlasını sarıyorsa tam kuşatma veya dövme tee zorunludur.",
         "requirements": [
-            "Takviye tipi 831.4.1 tasarım gereksinimlerini karşılamalı",
-            "Kaynak detayları Appendix I ile uyumlu olmalı",
+            "Takviye elemanı ana boru çevresinin yarısından fazlasını sarıyorsa tam kuşatma manşon zorunludur",
+            "Alternatif olarak düzgün profilli dövme çelik tee kullanılabilir",
         ],
     },
     "831.4.2(i)": {
