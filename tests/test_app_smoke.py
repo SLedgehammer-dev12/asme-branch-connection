@@ -27,3 +27,22 @@ def test_step1_advances_without_exception():
     assert target is not None, "Step-1 recommendation button not found"
     target.click().run()
     assert not at.exception
+
+
+def test_step2_calculation_renders_results_without_exception():
+    at = _run_app()
+    for button in at.button:
+        if "Adım 1" in (button.label or "") or "STEP 1" in (button.label or ""):
+            button.click().run()
+            break
+    assert not at.exception
+    target = None
+    for button in at.button:
+        if "Adım 2" in (button.label or "") or "STEP 2" in (button.label or ""):
+            target = button
+            break
+    assert target is not None
+    target.click().run()
+    assert not at.exception
+    subheaders = [s.value or "" for s in at.subheader]
+    assert any("Alan Telafisi" in s or "Area Replacement" in s for s in subheaders)

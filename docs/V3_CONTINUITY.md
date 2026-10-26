@@ -52,6 +52,12 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX/QA donguleri (2026-10-26, devam):
+
+1. Fitting secim kutusunda karar matrisi onerileri ⭐ ile isaretlenir; secim uyum rozeti.
+2. `tests/test_app_smoke.py`: Step 1 → Step 2 → sonuc render smoke testi.
+3. Dogrulama: `python3 -m pytest tests/ -q` → 624/624 PASSED.
+
 Ek UX/QA donguleri (2026-10-26):
 
 1. Step 3 yonetici ozeti altina "Analiz girdileri" ozeti (`ux6.result_inputs`).

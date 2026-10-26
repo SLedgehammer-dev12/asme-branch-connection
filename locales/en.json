@@ -164,6 +164,8 @@
   "ux6.dm_recommended": "Decision-matrix recommendations: {recs}",
   "ux6.fitting_match": "✅ The selected fitting matches the decision-matrix recommendations.",
   "ux6.fitting_mismatch": "⚠️ The selected fitting does not match the decision-matrix recommendations. Recommendations: {recs}. If proceeding on engineering grounds, add a note to the report.",
+  "ux6.select_fitting": "Select the exact connection type to apply:",
+  "ux6.select_fitting_help": "⭐ marks decision-matrix recommendations. If you choose a different type, add the engineering justification to the report.",
   "recs.step1_complete": "✅ Step 1 completed.",
   "recs.btn_back": "⬅️ Back to Parameters",
   "recs.warn_pressure_insufficient": "⚠️ **Insufficient Pressure Strength (WARNING):** Run and/or branch net wall thickness is below the required Barlow thickness. Calculation continued for information only; design is NOT code compliant.",

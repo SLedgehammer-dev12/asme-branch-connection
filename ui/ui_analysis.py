@@ -633,9 +633,11 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
     """Fitting seçim formunu render eden dahili fonksiyon."""
     us = UnitSystem(st.session_state.get("unit_system", "metric"))
 
+    recommended_types = [rec.get("Type", "-") for rec in dm_res.get("Recommendations", [])]
+
     c1, c2 = st.columns(2)
     selected_fitting = c1.selectbox(
-        "Uygulanacak kesin bağlantı tipini seçin:",
+        t("ux6.select_fitting", "Uygulanacak kesin bağlantı tipini seçin:"),
         [
             "REINFORCING PAD",
             "WELDOLET / SOCKOLET / OLET",
@@ -645,13 +647,14 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
             "SADDLE (Half-Sleeve)",
             "FABRICATED BRANCH (Takviyesiz)",
         ],
+        format_func=lambda x: f"⭐ {x}" if x in recommended_types else x,
+        help=t("ux6.select_fitting_help", "⭐ işaretli tipler karar matrisi önerileridir. Farklı bir tip seçerseniz gerekçenizi rapora not edin."),
     )
     st.session_state.selected_fitting = selected_fitting
 
     # d_hole tipi artık Aşama 1'de seçilir (session_state / extra_kwargs)
     d_hole_type = st.session_state.get("d_hole_type") or extra_kwargs.get("d_hole_type") or "ID"
 
-    recommended_types = [rec.get("Type", "-") for rec in dm_res.get("Recommendations", [])]
     if recommended_types:
         st.caption(t("ux6.dm_recommended", "Karar matrisi önerileri: {recs}", recs=", ".join(recommended_types)))
         _match = _evaluate_selected_fitting_against_recommendations(
