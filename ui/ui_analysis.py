@@ -4,6 +4,7 @@ UI Analiz Bölümleri - ASME B31.8 Pipeline Designer
 
 import logging
 import re
+from datetime import datetime
 
 import streamlit as st
 from engine import (
@@ -21,6 +22,7 @@ from ui.ui_utils import show_engine_messages, render_trace_block
 from engine_math import compare_scenarios
 from units import UnitSystem, length_mm_to_in, length_in_to_mm, pressure_from_mpa, pressure_to_mpa
 from reporting.pdf import ReportMeta, build_pdf_report
+from version import __version_label__
 from i18n import t
 import fitting_database as db
 
@@ -107,6 +109,18 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     st.subheader(t("analysis.header", "📊 ASME B31.8 Alan Telafisi ve Mühendislik Analizi"))
 
     ar = analysis_results
+    _msgs = ar.get("messages", []) or []
+    _n_warn = sum(1 for m in _msgs if m.get("level") == "warning")
+    _n_err = sum(1 for m in _msgs if m.get("level") == "error")
+    if _n_warn or _n_err:
+        st.caption(
+            t(
+                "ux9.msg_summary",
+                "Bu analizde {w} uyarı, {e} hata var. Ayrıntılar aşağıdaki sekmelerde.",
+                w=_n_warn,
+                e=_n_err,
+            )
+        )
     is_exempt = ar.get("is_exempt", False)
     need_reinf = ar.get("Need_Reinf", False)
     missing = ar.get("Missing", 0.0)
@@ -128,6 +142,14 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     st.caption(
         f"Birim Sistemi: **{us.describe()['system'].capitalize()}** "
         f"({us.describe()['length_unit']} / {us.describe()['pressure_unit']} / {us.describe()['temp_unit']})"
+    )
+    st.caption(
+        t(
+            "ux9.stamp",
+            "Standart: ASME B31.8-2025 · Sürüm: {ver} · Tarih: {date}",
+            ver=__version_label__,
+            date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+        )
     )
 
     # Yönetici özeti (C10)
@@ -171,6 +193,27 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             dd=f"{float(dm_res.get('d_ratio', 0) or 0) * 100:.1f}",
         )
     )
+    if selected_fitting and _first_rec != "-":
+        _sel_match = _evaluate_selected_fitting_against_recommendations(
+            selected_fitting, dm_res.get("Recommendations", [])
+        )
+        if _sel_match.get("matches_decision_matrix", True):
+            st.caption(
+                t(
+                    "ux9.sel_match",
+                    "Seçilen fitting ({sel}) karar matrisi önerileriyle uyumlu.",
+                    sel=selected_fitting,
+                )
+            )
+        else:
+            st.caption(
+                t(
+                    "ux9.sel_mismatch",
+                    "Seçilen fitting ({sel}) öneri dışı; önerilen: {rec}. Gerekçe rapora not edilmeli.",
+                    sel=selected_fitting,
+                    rec=_first_rec,
+                )
+            )
     st.caption(
         t(
             "ux6.result_inputs",

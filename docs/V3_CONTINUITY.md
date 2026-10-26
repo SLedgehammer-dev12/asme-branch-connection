@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX/QA donguleri (2026-10-26, devam 4):
+
+1. Sonuc ekranina uyari/hata sayisi ozeti, standart+surum+tarih damgasi ve "secilen fitting vs onerilen" rozeti eklendi.
+2. Dogrulama: 625/625 PASSED; locale 379 anahtar TR/EN parite.
+
 Ek UX/QA donguleri (2026-10-26, devam 3):
 
 1. Sonuc ekranina "Sonuclari kontrol etme sirasi" checklist'i eklendi.
