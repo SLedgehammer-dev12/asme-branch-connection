@@ -161,6 +161,20 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     em1, em2 = st.columns(2)
     em1.metric(t("ux3.exec_verdict", "Sonuç"), summary_verdict)
     em2.metric(t("ux3.exec_margin", "Alan Marjı"), f"{margin_pct:+.1f}%")
+    st.caption(
+        t(
+            "ux6.result_inputs",
+            "Analiz girdileri: Ana Hat {run_nps} · Branşman {branch_nps} · P={p} {p_unit} · F={f} · T={t_factor} · CA={ca} · β={beta}°",
+            run_nps=run_data.get("NPS", "-"),
+            branch_nps=branch_data.get("NPS", "-"),
+            p=P_val,
+            p_unit=P_unit,
+            f=F,
+            t_factor=T_factor,
+            ca=us.fmt_length(CA_mm),
+            beta=f"{branch_angle_deg:.0f}",
+        )
+    )
 
     # Basınç dayanımı yetersizliği (uyarı + devam eden hesap)
     if not ar.get("Pressure_Adequate", True):
@@ -639,7 +653,20 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
 
     recommended_types = [rec.get("Type", "-") for rec in dm_res.get("Recommendations", [])]
     if recommended_types:
-        st.caption(f"Karar matrisi önerileri: {', '.join(recommended_types)}")
+        st.caption(t("ux6.dm_recommended", "Karar matrisi önerileri: {recs}", recs=", ".join(recommended_types)))
+        _match = _evaluate_selected_fitting_against_recommendations(
+            selected_fitting, dm_res.get("Recommendations", [])
+        )
+        if _match.get("matches_decision_matrix", True):
+            st.success(t("ux6.fitting_match", "✅ Seçilen fitting, karar matrisi önerileriyle uyumlu."))
+        else:
+            st.warning(
+                t(
+                    "ux6.fitting_mismatch",
+                    "⚠️ Seçilen fitting, karar matrisi önerileriyle uyumlu değil. Öneriler: {recs}. Mühendislik gerekçesiyle devam ediyorsanız rapora not ekleyin.",
+                    recs=", ".join(recommended_types),
+                )
+            )
 
     spec = FITTING_FORM_SPEC.get(selected_fitting, {"weld": "single", "pad": False, "sleeve_radio": False})
 

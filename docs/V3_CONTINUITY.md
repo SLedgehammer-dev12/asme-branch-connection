@@ -52,6 +52,13 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX/QA donguleri (2026-10-26):
+
+1. Step 3 yonetici ozeti altina "Analiz girdileri" ozeti (`ux6.result_inputs`).
+2. Fitting secimi ile karar matrisi uyum rozeti (uyumlu/uyumsuz + muhendislik gerekcesi notu) (`ux6.fitting_*`).
+3. `tests/test_ux_helpers.py`: `_match_rule`, `get_clause_note`, karsilastirma tablosu Oncelik kolonu regression testleri.
+4. Dogrulama: `python3 -m pytest tests/ -q` → 623/623 PASSED.
+
 Ek saglamlastirma donguleri (2026-10-26):
 
 1. `tests/test_app_smoke.py`: Streamlit `AppTest` ile uygulama acilisi + Step 1 gecisi (0 exception).
