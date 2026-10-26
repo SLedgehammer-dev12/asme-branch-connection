@@ -3,8 +3,21 @@
   "skills": {
     "paths": ["./skills"]
   },
-  "instructions": ["skills/b31-8-branch-tool-builder/SKILL.md"],
+  "instructions": [
+    "AGENTS.md",
+    "skills/b31-8-branch-tool-builder/SKILL.md"
+  ],
   "agent": {
+    "orchestrator": {
+      "description": "Top-level ASME B31.8 team lead - plans, delegates to specialist agents, evaluates and re-tasks them, and requires user approval before any file modification",
+      "mode": "primary",
+      "model": "opencode-go/deepseek-v4-pro",
+      "permission": {
+        "edit": "deny",
+        "shell": "ask",
+        "task": "allow"
+      }
+    },
     "b31-engineer": {
       "description": "ASME B31.8 calculation engine agent (engine.py only)",
       "mode": "subagent",
@@ -27,6 +40,26 @@
     },
     "b31-build": {
       "description": "ASME B31.8 build/deploy agent - PyInstaller EXE packaging",
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4-pro"
+    },
+    "code-reviewer": {
+      "description": "Senior code reviewer evaluating changes across 5 axes (correctness, readability, architecture, security, performance)",
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4-pro"
+    },
+    "security-auditor": {
+      "description": "Security engineer focused on vulnerability detection, OWASP Top 10, threat modeling, and secure coding",
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4-pro"
+    },
+    "test-engineer": {
+      "description": "QA engineer specialized in test strategy, coverage analysis, and Prove-It bug patterns",
+      "mode": "subagent",
+      "model": "opencode-go/deepseek-v4-pro"
+    },
+    "web-performance-auditor": {
+      "description": "Web performance engineer focused on Core Web Vitals, loading, rendering, and web application optimization",
       "mode": "subagent",
       "model": "opencode-go/deepseek-v4-pro"
     }

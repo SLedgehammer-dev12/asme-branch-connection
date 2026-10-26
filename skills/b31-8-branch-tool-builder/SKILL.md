@@ -78,6 +78,7 @@ Bu skill ile bu repo icinde ASME B31.8'e gore dogal gaz branch connection yardim
 - Mevcut repo davranisini koru: karar matrisi once, alan hesabi sonra, rapor en sonda.
 - Standart urun muafiyet mantigini degistireceksen, etkiledigin `selected_fitting_type` davranislarini ve rapor ciktisini birlikte guncelle.
 - Repo heuristigini standart zorunlulugundan ayir. Dogrudan standart geregi olmayan muhafazakar kabulleri mesajlarda acikca belirt.
+- **Ponytail (Lazy Senior Dev) Uyumu**: `AGENTS.md` ve Ponytail karar merdivenine uy. En iyi kod yazilmayan koddur: once YAGNI, sonra repodaki mevcut yardimcilar, sonra standart kutuphane. Asla gereksiz soyutlama ve bagimlilik ekleme. Guvenlik, girdi dogrulama ve ASME B31.8 mukavemet hesaplarindan asla odun verme. Gereken ertelemeleri `shortcut: <limit>, <upgrade>` seklinde etiketle.
 
 ## Ne Zaman Hangi Referansi Oku
 
