@@ -351,6 +351,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         t("analysis.tab_safety", "🛡️ Kaynak & Saha Testi Güvenliği"),
         t("analysis.tab_metal", "🔬 Metalurji & Sour Service"),
     ])
+    st.caption(t("ux10.tabs_hint", "Sekmeler: 2D kesit · 3D model · hesap izi · kaynak/saha testi · metalurji. Önce yukarıdaki yönetici özetini okuyun."))
     pad_p = eng_kwargs.get("pad_props", {})
     weld_l = eng_kwargs.get("weld_legs", {})
 
@@ -588,11 +589,11 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
 
     # Final Action
     if ar.get("Final_Action"):
-        st.info(f"📌 **Sonraki Mühendislik Aksiyonu:** {ar['Final_Action']}")
+        st.info(t("ux10.next_action", "📌 **Sonraki Mühendislik Aksiyonu:** {action}", action=ar['Final_Action']))
 
     # Raporlama bilgileri (HTML + PDF ortak tek kart)
     st.markdown("---")
-    st.subheader("📄 Raporlama Bilgileri ve Hesap Dosyası")
+    st.subheader(t("ux10.report_h", "📄 Raporlama Bilgileri ve Hesap Dosyası"))
     with st.container(border=True):
         r1, r2, r3 = st.columns(3)
         proj_name = r1.text_input("Proje Adı", value="Doğalgaz Boru Hattı Branşman Tasarımı", key="rep_project")
@@ -617,7 +618,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             proj_name, doc_no, rev_no, prep_by, checked_by, approved_by,
         )
         st.download_button(
-            label="📥 Profesyonel Hesap Dosyasını (HTML / PDF Yazdırılabilir) İndir",
+            label=t("ux10.html_download", "📥 Profesyonel Hesap Dosyasını (HTML / PDF Yazdırılabilir) İndir"),
             data=html_report.encode("utf-8"),
             file_name=f"{_safe_filename(doc_no)}_ASME_B31.8_{run_data.get('NPS', '')}x{branch_data.get('NPS', '')}.html",
             mime="text/html; charset=utf-8",
@@ -630,8 +631,8 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         st.error("Rapor oluşturulamadı. Ayrıntılar loglarda.")
 
     # Doğrudan PDF hesap föyü (aynı metadata kartını kullanır)
-    st.caption("İmzalı / kaşeli resmi PDF hesap föyü:")
-    if st.button("📄 PDF Hesap Föyü Oluştur ve İndir", width="stretch"):
+    st.caption(t("ux10.pdf_caption", "İmzalı / kaşeli resmi PDF hesap föyü:"))
+    if st.button(t("ux10.pdf_btn", "📄 PDF Hesap Föyü Oluştur ve İndir"), width="stretch"):
         try:
             import os
             import tempfile
@@ -661,7 +662,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 with open(pdf_path, "rb") as f:
                     pdf_bytes = f.read()
                 st.download_button(
-                    label="⬇️ PDF Hesap Föyünü İndir",
+                    label=t("ux10.pdf_download", "⬇️ PDF Hesap Föyünü İndir"),
                     data=pdf_bytes,
                     file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
                     mime="application/pdf",
@@ -674,7 +675,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.error("PDF oluşturulamadı. Ayrıntılar loglarda.")
 
     # Sıfırla
-    if st.button("🔄 Yeni Analiz Başlat", width="stretch"):
+    if st.button(t("ux10.reset_btn", "🔄 Yeni Analiz Başlat"), width="stretch"):
         st.session_state.step = 1
         st.session_state.dm_results = None
         st.session_state.analysis_results = None
@@ -688,10 +689,10 @@ def render_fitting_analysis(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_typ
     st.markdown("---")
 
     if already_computed:
-        with st.expander("⚙️ Bağlantı Yapılandırmasını Düzenle", expanded=False):
+        with st.expander(t("ux10.edit_config", "⚙️ Bağlantı Yapılandırmasını Düzenle"), expanded=False):
             _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp, run_data, branch_data, **extra_kwargs)
     else:
-        st.subheader("2. Fiziksel Bağlantı Yapılandırması")
+        st.subheader(t("ux10.physical_config", "2. Fiziksel Bağlantı Yapılandırması"))
         _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp, run_data, branch_data, **extra_kwargs)
 
 

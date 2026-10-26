@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek i18n/netlik donguleri (2026-10-26, devam 5):
+
+1. Sonuc sekmeleri icin "ne gosterir" ipucu; rapor/PDF indirme butonlari ve basliklari, yeni analiz ve duzenleme etiketleri `ux10.*` ile i18n'lendi.
+2. Dogrulama: 625/625 PASSED; locale 389 anahtar TR/EN parite.
+
 Ek UX/QA donguleri (2026-10-26, devam 4):
 
 1. Sonuc ekranina uyari/hata sayisi ozeti, standart+surum+tarih damgasi ve "secilen fitting vs onerilen" rozeti eklendi.
