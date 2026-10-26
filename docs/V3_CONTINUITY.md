@@ -52,6 +52,13 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX/QA donguleri (2026-10-26, devam 3):
+
+1. Sonuc ekranina "Sonuclari kontrol etme sirasi" checklist'i eklendi.
+2. HTML/PDF indirme butonlarinin altina ne icerdigini aciklayan caption'lar eklendi.
+3. `tests/test_app_smoke.py`: EN moda gecis smoke testi (0 exception, STEP 1 etiketi).
+4. Dogrulama: 625/625 PASSED; locale 375 anahtar TR/EN parite.
+
 Ek UX/QA donguleri (2026-10-26, devam 2):
 
 1. Yonetici ozetine "Onerilen fitting + stres orani + d/D" satiri eklendi (`ux7.exec_ratios`).

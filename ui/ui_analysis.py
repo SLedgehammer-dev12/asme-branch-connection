@@ -185,6 +185,17 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             beta=f"{branch_angle_deg:.0f}",
         )
     )
+    with st.expander(t("ux8.checklist_title", "✅ Sonuçları kontrol etme sırası"), expanded=False):
+        st.markdown(
+            t(
+                "ux8.checklist_body",
+                "- **Alan telafisi:** A_avail ≥ A_req mi?\n"
+                "- **Kaynak/pad:** Önerilen minimum bacak ve pad ölçüleri sağlanıyor mu?\n"
+                "- **Hidrotest:** Test basıncı ve gerilme oranı uygun mu?\n"
+                "- **Malzeme:** Boru-fitting uyumu, CE ve tokluk tamam mı?\n"
+                "- **Rapor:** Clause trace ve varsayımları gözden geçirdiniz mi?",
+            )
+        )
 
     # Basınç dayanımı yetersizliği (uyarı + devam eden hesap)
     if not ar.get("Pressure_Adequate", True):
@@ -570,6 +581,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             width="stretch",
             type="primary"
         )
+        st.caption(t("ux8.html_desc", "HTML: tarayıcıda açılır ve yazdırılabilir; metadata ile tüm hesapları içerir."))
     except Exception as e:
         logging.getLogger(__name__).info("Rapor oluşturulamadı: %s", e)
         st.error("Rapor oluşturulamadı. Ayrıntılar loglarda.")
@@ -613,6 +625,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                     width="stretch",
                     type="secondary",
                 )
+                st.caption(t("ux8.pdf_desc", "PDF: imzalı/kaşeli resmi hesap föyü olarak üretilir."))
         except Exception as e:
             logging.getLogger(__name__).info("PDF oluşturulamadı: %s", e)
             st.error("PDF oluşturulamadı. Ayrıntılar loglarda.")

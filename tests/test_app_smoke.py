@@ -46,3 +46,17 @@ def test_step2_calculation_renders_results_without_exception():
     assert not at.exception
     subheaders = [s.value or "" for s in at.subheader]
     assert any("Alan Telafisi" in s or "Area Replacement" in s for s in subheaders)
+
+
+def test_english_mode_switches_without_exception():
+    at = _run_app()
+    language = None
+    for selectbox in at.selectbox:
+        if "Dil" in (selectbox.label or "") or "Language" in (selectbox.label or ""):
+            language = selectbox
+            break
+    assert language is not None
+    language.select("English").run()
+    assert not at.exception
+    labels = [b.label or "" for b in at.button]
+    assert any("STEP 1" in label for label in labels)
