@@ -214,3 +214,35 @@ class TestBuildHtmlReportEscaping:
         html = build_html_report(_make_ctx(), run, branch, res)
         assert "<script>alert('tb')" not in html
         assert "&lt;script&gt;alert(&#x27;tb&#x27;)&lt;/script&gt;" in html
+
+
+class TestReportExecutiveSummary:
+    def test_summary_present_with_positive_margin(self):
+        run, branch = _make_run_branch()
+        res = {
+            "Need_Reinf": False,
+            "is_exempt": False,
+            "Pressure_Adequate": True,
+            "A_req": 1000.0,
+            "A_avail": 1200.0,
+            "Missing": 0.0,
+        }
+        html = build_html_report(_make_ctx(), run, branch, res)
+        assert "Yönetici Özeti" in html
+        assert "Marj" in html
+        assert "+20.0%" in html
+        assert "Uygun" in html
+
+    def test_summary_shows_reinforcement_action(self):
+        run, branch = _make_run_branch()
+        res = {
+            "Need_Reinf": True,
+            "is_exempt": False,
+            "Pressure_Adequate": True,
+            "A_req": 1000.0,
+            "A_avail": 800.0,
+            "Missing": 200.0,
+        }
+        html = build_html_report(_make_ctx(), run, branch, res)
+        assert "Takviye gerekli" in html
+        assert "-20.0%" in html

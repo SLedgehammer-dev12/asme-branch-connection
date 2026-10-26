@@ -183,7 +183,7 @@ def render_recommendation_card(rec, index):
     with col_img:
         img_path = rec.get("Img", "")
         if img_path and os.path.exists(img_path):
-            st.image(img_path, use_container_width=True)
+            st.image(img_path, width="stretch")
             st.caption(t("card.technical_representation", "Teknik temsil"))
 
     with col_text:

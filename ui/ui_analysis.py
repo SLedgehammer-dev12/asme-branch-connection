@@ -284,7 +284,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 run_data, branch_data, ar, pad_p, weld_l,
                 branch_angle_deg, selected_fitting, eng_kwargs.get("d_hole_type", "ID"), op_type,
             )
-            st.plotly_chart(fig_cross, use_container_width=True)
+            st.plotly_chart(fig_cross, width="stretch")
         except Exception as e:
             st.warning(f"2D Kesit şeması çizilirken hata oluştu: {e}")
 
@@ -295,7 +295,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             fig_3d = _cached_3d_cad_figure(
                 run_data, branch_data, ar, pad_p, branch_angle_deg, selected_fitting, op_type,
             )
-            st.plotly_chart(fig_3d, use_container_width=True)
+            st.plotly_chart(fig_3d, width="stretch")
         except Exception as e:
             st.warning(f"3D CAD modeli çizilirken hata oluştu: {e}")
 
@@ -543,7 +543,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             data=html_report.encode("utf-8"),
             file_name=f"{_safe_filename(doc_no)}_ASME_B31.8_{run_data.get('NPS', '')}x{branch_data.get('NPS', '')}.html",
             mime="text/html; charset=utf-8",
-            use_container_width=True,
+            width="stretch",
             type="primary"
         )
     except Exception as e:
@@ -552,7 +552,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
 
     # Doğrudan PDF hesap föyü (aynı metadata kartını kullanır)
     st.caption("İmzalı / kaşeli resmi PDF hesap föyü:")
-    if st.button("📄 PDF Hesap Föyü Oluştur ve İndir", use_container_width=True):
+    if st.button("📄 PDF Hesap Föyü Oluştur ve İndir", width="stretch"):
         try:
             import os
             import tempfile
@@ -586,7 +586,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                     data=pdf_bytes,
                     file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
                     mime="application/pdf",
-                    use_container_width=True,
+                    width="stretch",
                     type="secondary",
                 )
         except Exception as e:
@@ -594,7 +594,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.error("PDF oluşturulamadı. Ayrıntılar loglarda.")
 
     # Sıfırla
-    if st.button("🔄 Yeni Analiz Başlat", use_container_width=True):
+    if st.button("🔄 Yeni Analiz Başlat", width="stretch"):
         st.session_state.step = 1
         st.session_state.dm_results = None
         st.session_state.analysis_results = None
@@ -852,7 +852,7 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         "d_hole_type": d_hole_type,
     }
 
-    if st.button("AŞAMA 2: Alan hesabını tamamla", type="primary", use_container_width=True):
+    if st.button(t("recs.btn_step2", "Adım 2: Alan hesabını tamamla"), type="primary", width="stretch"):
         eng = PipelineExpertEngine(
             P_val=P_val,
             P_unit=P_unit,
@@ -928,6 +928,6 @@ def render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kw
                     val = f"{val:.2f}"
                 entry[name] = val
             rows.append(entry)
-        st.dataframe(rows, use_container_width=True)
+        st.dataframe(rows, width="stretch")
     else:
         st.info("Henüz senaryo eklenmedi. Analiz sonuçlarını karşılaştırmak için ekleyin.")

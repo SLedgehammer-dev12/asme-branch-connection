@@ -28,7 +28,7 @@ def render_sidebar_settings():
     """Sidebar: global proje ayarları (birim sistemi) ve kısa yönlendirme."""
     logo_path = "assets/app_icon.png" if os.path.exists("assets/app_icon.png") else "assets/tee.svg"
     if os.path.exists(logo_path):
-        st.image(logo_path, caption="ASME B31.8 Pipeline Engineering", use_container_width=True)
+        st.image(logo_path, caption="ASME B31.8 Pipeline Engineering", width="stretch")
 
     st.header(t("sidebar.project_settings"))
     unit_system = st.radio(

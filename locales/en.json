@@ -158,6 +158,8 @@
   "analysis.dm_check": "🔍 Decision Matrix Compliance Check",
 
   "recs.btn_step1": "STEP 1: Get Recommendations (decision matrix)",
+  "recs.btn_step2": "STEP 2: Complete the area calculation",
+  "ux6.input_summary": "Summary: Header {run_nps} · Branch {branch_nps} · P={p} {p_unit} · F={f} · E={e} · T={t_factor} · CA={ca} · β={beta}°",
   "recs.step1_complete": "✅ Step 1 completed.",
   "recs.btn_back": "⬅️ Back to Parameters",
   "recs.warn_pressure_insufficient": "⚠️ **Insufficient Pressure Strength (WARNING):** Run and/or branch net wall thickness is below the required Barlow thickness. Calculation continued for information only; design is NOT code compliant.",

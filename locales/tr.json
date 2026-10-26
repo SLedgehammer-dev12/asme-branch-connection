@@ -158,6 +158,8 @@
   "analysis.dm_check": "🔍 Karar Matrisi Uyumluluk Kontrolü",
 
   "recs.btn_step1": "Adım 1: Tavsiyeleri al (çözüm matrisi)",
+  "recs.btn_step2": "Adım 2: Alan hesabını tamamla",
+  "ux6.input_summary": "Özet: Ana Hat {run_nps} · Branşman {branch_nps} · P={p} {p_unit} · F={f} · E={e} · T={t_factor} · CA={ca} · β={beta}°",
   "recs.step1_complete": "✅ Adım 1 tamamlandı.",
   "recs.btn_back": "⬅️ Parametrelere Dön",
   "recs.warn_pressure_insufficient": "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR.",

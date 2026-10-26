@@ -80,6 +80,25 @@ def build_html_report(
     </table>
     """
 
+    a_req = float(res.get("A_req", 0) or 0)
+    a_avail = float(res.get("A_avail", 0) or 0)
+    margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
+    if res.get("is_exempt", False):
+        next_action = "Muaf — ek alan hesabı gerekmez; üretici kalifikasyonunu doğrulayın."
+    elif res.get("Need_Reinf", False):
+        next_action = "Takviye gerekli — pad/manşon boyutlandırın veya daha büyük fitting seçin."
+    else:
+        next_action = "Uygun — raporu mühendis onayına sunabilirsiniz."
+    summary_html = f"""
+    <h2>0. Yönetici Özeti</h2>
+    <div class="{'danger-box' if status_class == 'fail' else 'info-box'}">
+        <b>Sonuç:</b> <span class="{status_class}">{status_text}</span><br>
+        <b>Alan telafisi:</b> A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%<br>
+        <b>Basınç dayanımı:</b> {'Uygun' if res.get('Pressure_Adequate', True) else 'YETERSİZ'}<br>
+        <b>Sonraki adım:</b> {next_action}
+    </div>
+    """
+
     basis_html = f"""
     <h2>1. Tasarım Temeli ve Hat Parametreleri</h2>
     <table>
@@ -302,6 +321,7 @@ def build_html_report(
     </head>
     <body>
         {header_box}
+        {summary_html}
         {basis_html}
         {calc_html}
         {safety_html}

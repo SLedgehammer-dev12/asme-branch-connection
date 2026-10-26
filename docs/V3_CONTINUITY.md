@@ -52,6 +52,14 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek saglamlastirma donguleri (2026-10-26):
+
+1. `tests/test_app_smoke.py`: Streamlit `AppTest` ile uygulama acilisi + Step 1 gecisi (0 exception).
+2. `use_container_width` → `width="stretch"` (21 kullanim; Streamlit 1.57 deprecation temizlendi).
+3. `reporting/html.py`: rapora "Yönetici Özeti" (sonuc, A_req/A_avail, marj, sonraki adim).
+4. Kalan "AŞAMA 2" butonu → `t("recs.btn_step2", "Adım 2: ...")`; Step 2 ustune girdi ozeti (`ux6.input_summary`).
+5. Dogrulama: `python3 -m pytest tests/ -q` → 618/618 PASSED.
+
 20 UX iyilestirme dongusu (2026-10-23) — yeni ozellik yok, sadece anlasilirlik:
 
 1. C1-C4: kritik girdi "neyi etkiler" help/caption'lari; F/T/CA/beta/d-D aralik ipuclari; adim baslik/aciklamalari; "Adim" terminolojisi.

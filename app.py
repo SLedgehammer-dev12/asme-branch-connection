@@ -210,7 +210,7 @@ with st.sidebar:
     # Logbook Actions
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Kaydet", key="save_to_logbook", use_container_width=True):
+        if st.button("Kaydet", key="save_to_logbook", width="stretch"):
             if run_data and branch_data and st.session_state.dm_results:
                 try:
                     entry = st.session_state.logbook.add_run(
@@ -232,7 +232,7 @@ with st.sidebar:
                 st.warning("Analiz henüz mevcut değil.")
 
     with col2:
-        if st.button("Temizle", key="clear_logbook", use_container_width=True):
+        if st.button("Temizle", key="clear_logbook", width="stretch"):
             if st.session_state.logbook.clear():
                 st.session_state.logbook.save()
                 st.success("Temizlendi!")
@@ -380,11 +380,11 @@ def run_application():
         st.markdown("---")
         c_edit, c_reset = st.columns(2)
         with c_edit:
-            if st.button(t("app.btn_edit_config"), key="edit_config", use_container_width=True):
+            if st.button(t("app.btn_edit_config"), key="edit_config", width="stretch"):
                 st.session_state.step = 2
                 st.rerun()
         with c_reset:
-            if st.button(t("app.btn_reset"), key="reset", use_container_width=True):
+            if st.button(t("app.btn_reset"), key="reset", width="stretch"):
                 for key in list(st.session_state.keys()):
                     del st.session_state[key]
                 st.rerun()

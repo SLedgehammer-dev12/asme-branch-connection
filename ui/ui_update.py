@@ -43,7 +43,7 @@ def render_update_section() -> None:
 
     manual = st.button(
         t("update.check"),
-        use_container_width=True,
+        width="stretch",
         key="update_check_btn",
     )
 
@@ -76,13 +76,13 @@ def render_update_section() -> None:
             st.link_button(
                 t("update.release_notes"),
                 result["release_url"],
-                use_container_width=True,
+                width="stretch",
             )
         if result.get("asset_url"):
             st.link_button(
                 f"⬇️ {result.get('asset_name') or 'Paketi indir'}",
                 result["asset_url"],
-                use_container_width=True,
+                width="stretch",
             )
     elif status == "up_to_date":
         st.caption(t("update.up_to_date"))

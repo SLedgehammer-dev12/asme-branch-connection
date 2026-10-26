@@ -5,6 +5,7 @@ UI Tavsiye Bölümleri - ASME B31.8 Pipeline Designer V3.1
 import streamlit as st
 from engine import PipelineExpertEngine, InputValidator
 from i18n import t
+from units import UnitSystem
 from ui.ui_utils import show_engine_messages, render_trace_block, render_recommendation_card
 from ui.ui_decision_matrix import (
     create_decision_matrix_figure,
@@ -50,7 +51,7 @@ def render_step1_recommendations(
     d_hole_type="ID"
 ):
     """Aşama 1: Karar matrisi önerilerini render eder."""
-    if st.button(t("recs.btn_step1", "AŞAMA 1: Tavsiyeleri al (çözüm matrisi)"), type="primary", use_container_width=True):
+    if st.button(t("recs.btn_step1", "Adım 1: Tavsiyeleri al (çözüm matrisi)"), type="primary", width="stretch"):
         val_errors, val_warnings = InputValidator.validate(
             P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
             run_data=run_data, branch_data=branch_data,
@@ -128,7 +129,7 @@ def render_step2_recommendations(
     sleeve_pressure_containing=True, d_hole_type="ID"
 ):
     """Aşama 2: Karar matrisi sonuçlarını tekrar render eder."""
-    st.success(t("recs.step1_complete", "✅ Aşama 1 tamamlandı."))
+    st.success(t("recs.step1_complete", "✅ Adım 1 tamamlandı."))
 
     col_back, _ = st.columns([1, 5])
     with col_back:
@@ -139,6 +140,23 @@ def render_step2_recommendations(
             st.rerun()
 
     st.markdown("---")
+
+    _us = UnitSystem(st.session_state.get("unit_system", "metric"))
+    st.caption(
+        t(
+            "ux6.input_summary",
+            "Özet: Ana Hat {run_nps} · Branşman {branch_nps} · P={p} {p_unit} · F={f} · E={e} · T={t_factor} · CA={ca} · β={beta}°",
+            run_nps=run_data.get("NPS", "-"),
+            branch_nps=branch_data.get("NPS", "-"),
+            p=P_val,
+            p_unit=P_unit,
+            f=F,
+            e=E,
+            t_factor=T_factor,
+            ca=_us.fmt_length(CA_mm),
+            beta=f"{branch_angle_deg:.0f}",
+        )
+    )
 
     val_errors, val_warnings = InputValidator.validate(
         P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
@@ -254,7 +272,7 @@ def render_step2_recommendations(
         current_d_ratio=d_ratio,
         op_type=op_type
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     # C5: yıldız işaretinin anlamı
     first_type = dm_res["Recommendations"][0]["Type"] if dm_res.get("Recommendations") else ""
@@ -299,7 +317,7 @@ def render_step2_recommendations(
     # Karar matrisi kuralları tablosu
     with st.expander(t("recs.expander_rules", "📋 Karar Matrisi Kuralları (Tüm Bölgeler)"), expanded=False):
         rule_table = create_rule_explanation_table()
-        st.dataframe(rule_table, use_container_width=True)
+        st.dataframe(rule_table, width="stretch")
 
     render_trace_block(
         dm_res.get("ClauseTrace", []),
@@ -399,7 +417,7 @@ def render_step2_recommendations(
     # Fitting karşılaştırma tablosu
     with st.expander(t("recs.expander_comparison", "📊 Uygun Fitting Türlerinin Karşılaştırması"), expanded=True):
         comparison_table = create_fitting_comparison_table(dm_res["Recommendations"])
-        st.dataframe(comparison_table, use_container_width=True)
+        st.dataframe(comparison_table, width="stretch")
         st.caption(t("ux3.priority_caption", "Öncelik ve maliyet arttıkça genellikle dayanım ve tolerans artar; nihai seçim karar matrisini ve alan telafisini sağlamalıdır."))
         
         st.markdown(t("recs.fitting_details_heading", "#### Fitting Detayları"))
