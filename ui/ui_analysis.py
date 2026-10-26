@@ -161,6 +161,16 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     em1, em2 = st.columns(2)
     em1.metric(t("ux3.exec_verdict", "Sonuç"), summary_verdict)
     em2.metric(t("ux3.exec_margin", "Alan Marjı"), f"{margin_pct:+.1f}%")
+    _first_rec = (dm_res.get("Recommendations") or [{}])[0].get("Type", "-")
+    st.caption(
+        t(
+            "ux7.exec_ratios",
+            "Önerilen: {rec} · Stres oranı: %{stress} · d/D: %{dd}",
+            rec=_first_rec,
+            stress=f"{float(dm_res.get('Stress_Ratio', 0) or 0) * 100:.1f}",
+            dd=f"{float(dm_res.get('d_ratio', 0) or 0) * 100:.1f}",
+        )
+    )
     st.caption(
         t(
             "ux6.result_inputs",

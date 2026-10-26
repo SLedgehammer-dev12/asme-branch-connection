@@ -166,6 +166,7 @@
   "ux6.fitting_mismatch": "⚠️ Seçilen fitting, karar matrisi önerileriyle uyumlu değil. Öneriler: {recs}. Mühendislik gerekçesiyle devam ediyorsanız rapora not ekleyin.",
   "ux6.select_fitting": "Uygulanacak kesin bağlantı tipini seçin:",
   "ux6.select_fitting_help": "⭐ işaretli tipler karar matrisi önerileridir. Farklı bir tip seçerseniz gerekçenizi rapora not edin.",
+  "ux7.exec_ratios": "Önerilen: {rec} · Stres oranı: %{stress} · d/D: %{dd}",
   "recs.step1_complete": "✅ Adım 1 tamamlandı.",
   "recs.btn_back": "⬅️ Parametrelere Dön",
   "recs.warn_pressure_insufficient": "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR.",

@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX/QA donguleri (2026-10-26, devam 2):
+
+1. Yonetici ozetine "Onerilen fitting + stres orani + d/D" satiri eklendi (`ux7.exec_ratios`).
+2. Dogrulama: 624/624 PASSED.
+
 Ek UX/QA donguleri (2026-10-26, devam):
 
 1. Fitting secim kutusunda karar matrisi onerileri ⭐ ile isaretlenir; secim uyum rozeti.
