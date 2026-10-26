@@ -33,7 +33,7 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDOLET / PAD / SADDLE",
                 "Priority": "Primary",
-                "Desc": "Stres > %50, d/D <= %25. Pad/Saddle veya Weldolet tipi takviye uyumludur. Ref: 831.4.1, 831.4.2(c), 831.4.2(d)",
+                "Desc": "Stres > %50, d/D <= %25. Pad/Saddle veya Weldolet tipi takviye uyumludur. Ref: 831.4.1, 831.4.2(c), 831.4.2(d), 831.4.2(e), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
@@ -41,6 +41,8 @@ DECISION_MATRIX_RULES = [
             "831.4.2(c) - Tam Kuşatma / Ped / Eyer / Weldolet",
             "831.4.2(d) - Küçük Çaplı Branş İstisnası",
             "831.4.2(e) - Kaynak Detayları (Appendix I)",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Kaynak kalitesi QW-482'ye uygunluk sağlanmalı",
@@ -61,13 +63,15 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDING TEE / PAD / SADDLE / WELDOLET",
                 "Priority": "Primary",
-                "Desc": "Stres > %50, d/D 25-50%. Dövme tee tercih edilir; tam manşon, eyer veya ped kullanılabilir. Ref: 831.4.1, 831.4.2(b)",
+                "Desc": "Stres > %50, d/D 25-50%. Dövme tee tercih edilir; tam manşon, eyer veya ped kullanılabilir. Ref: 831.4.1, 831.4.2(b), 831.4.2(e), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(b) - Dövme Çelik Tee / Tam Kuşatma / Ped / Eyer",
             "831.4.2(e) - Kaynak Detayları (Appendix I)",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Welding Tee fabrika ürünü olabilir",
@@ -89,14 +93,16 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FULL ENCIRCLEMENT SPLIT TEE",
                 "Priority": "Mandatory",
-                "Desc": "Stres > %50 ve d/D > %50 için Hot Tap uygulamasında complete encirclement split tee zorunludur. Lokal ped/eyer kesinlikle yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(j)",
+                "Desc": "Stres > %50 ve d/D > %50 için Hot Tap uygulamasında complete encirclement split tee zorunludur. Lokal ped/eyer kesinlikle yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(a) - Dövme Çelik Tee / Tam Manşon Zorunlu (Lokal Ped Yasaktır)",
             "831.4.2(e) - Kaynak Detayları (Appendix I)",
-            "831.4.2(j) - Hot Tap / Plugging Tee Tipi Fittings",
+            "831.4.2(f) - Açıklık kenarları 1/8 in (3.2 mm) yarıçapa yuvarlatılmalı; hot tap/plugging için (j) uygulanır.",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Hot Tap operasyonu sertifikalanmış teknisyen tarafından yapılmalı",
@@ -118,18 +124,21 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FACTORY WELDING TEE (B16.9)",
                 "Priority": "Primary",
-                "Desc": "Stres > %50 ve d/D > %50. Smoothly contoured dövme tee tercih edilir; localized pad/saddle KESİNLİKLE YASAKTIR. Ref: 831.4.1, 831.4.2(a)",
+                "Desc": "Stres > %50 ve d/D > %50. Smoothly contoured dövme tee tercih edilir; localized pad/saddle KESİNLİKLE YASAKTIR. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
             },
             {
                 "Type": "FULL ENCIRCLEMENT SLEEVE/TEE",
                 "Priority": "Alternative",
-                "Desc": "Fabrika tee mümkün değilse complete encirclement uygulanmalı. Lokal ped yasaktır. Ref: 831.4.1, 831.4.2(a)",
+                "Desc": "Fabrika tee mümkün değilse complete encirclement uygulanmalı. Lokal ped yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
             },
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(a) - Dövme Çelik Tee / Tam Manşon Zorunlu (Lokal Ped Yasaktır)",
             "831.4.2(e) - Kaynak Detayları (Appendix I)",
+            "831.4.2(f) - Açıklık kenarları 1/8 in (3.2 mm) yarıçapa yuvarlatılmalı; hot tap/plugging için (j) uygulanır.",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "B16.9 Welding Tee ASME B16.9 standartına uyumlu olmalı",
@@ -150,13 +159,15 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDOLET / PAD / FABRICATED BRANCH",
                 "Priority": "Primary",
-                "Desc": "Stres 20-50% ve d/D <= %25. Tüm standart takviyeli tipler uygundur. Ref: 831.4.1, 831.4.2(d), 831.4.2(i)",
+                "Desc": "Stres 20-50% ve d/D <= %25. Tüm standart takviyeli tipler uygundur. Ref: 831.4.1, 831.4.2(d), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(d) - Küçük Çaplı Branş İstisnası",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Orta stres seviyesinde çeşitli fitting seçenekleri geçerli",
@@ -177,13 +188,14 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDING TEE / PAD / WELDOLET",
                 "Priority": "Primary",
-                "Desc": "Stres 20-50% ve d/D 25-50%. Tüm takviyeli tipler geçerlidir. Ref: 831.4.1, 831.4.2(i)",
+                "Desc": "Stres 20-50% ve d/D 25-50%. Tüm takviyeli tipler geçerlidir. Ref: 831.4.1, 831.4.2(i), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
-            "831.4.2(e) - Kaynak Detayları (Appendix I)",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Orta-büyük branş çapında çeşitli seçenekler mevcuttur",
@@ -205,14 +217,15 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "FULL ENCIRCLEMENT SPLIT TEE",
                 "Priority": "Recommended",
-                "Desc": "Stres 20-50% ve d/D > %50 için Hot Tap'te complete encirclement önerilir. Ref: 831.4.1, 831.4.2(h), 831.4.2(j)",
+                "Desc": "Stres 20-50% ve d/D > %50 için Hot Tap'te complete encirclement önerilir. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(h) - Takviye Elemanı Gerektiğinde (Büyük Çap / Orta Stres)",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
-            "831.4.2(j) - Hot Tap / Plugging Tee Tipi Fittings",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Orta stres'te Hot Tap güvenli şekilde yapılabilir",
@@ -233,13 +246,15 @@ DECISION_MATRIX_RULES = [
             {
                 "Type": "WELDING TEE / PAD / SADDLE / WELDOLET",
                 "Priority": "Primary",
-                "Desc": "Stres 20-50% ve d/D > %50. Complete encirclement veya tee seçenekleri değerlendirilmeli. Ref: 831.4.1, 831.4.2(h), 831.4.2(i)",
+                "Desc": "Stres 20-50% ve d/D > %50. Complete encirclement veya tee seçenekleri değerlendirilmeli. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
             "831.4.2(h) - Takviye Elemanı Gerektiğinde (Büyük Çap / Orta Stres)",
             "831.4.2(i) - Herhangi Bir Takviye Tipi (831.4.1'e Uygun)",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Orta stres ve büyük çapda tasarım seçenekleri geniştir",
@@ -254,19 +269,76 @@ DECISION_MATRIX_RULES = [
         "stress_max_inclusive": True,
         "d_ratio_min": 0.00,
         "d_ratio_min_inclusive": True,
+        "d_ratio_max": 0.25,
+        "d_ratio_max_inclusive": True,
+        "recommendations": [
+            {
+                "Type": "FABRICATED BRANCH / OLET / TEE",
+                "Priority": "Primary",
+                "Desc": "Stres <= %20, d/D <= %25. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)",
+            }
+        ],
+        "ClauseTrace": [
+            "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
+            "831.4.2(g) - Takviyenin Zorunlu Olmadığı Durumlar",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
+        ],
+        "Assumptions": [
+            "Düşük stres seviyesinde maksimum ekonomi sağlanabilir",
+            "Tüm branş çaplarında uygun çözümler mevcuttur",
+            "Standart takviye tasarımları kullanılabilir",
+        ],
+    },
+    {
+        "stress_min": 0.00,
+        "stress_min_inclusive": True,
+        "stress_max": 0.20,
+        "stress_max_inclusive": True,
+        "d_ratio_min": 0.25,
+        "d_ratio_min_inclusive": False,
+        "d_ratio_max": 0.50,
+        "d_ratio_max_inclusive": True,
+        "recommendations": [
+            {
+                "Type": "FABRICATED BRANCH / OLET / TEE",
+                "Priority": "Primary",
+                "Desc": "Stres <= %20, d/D 25-50%. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)",
+            }
+        ],
+        "ClauseTrace": [
+            "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
+            "831.4.2(g) - Takviyenin Zorunlu Olmadığı Durumlar",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
+        ],
+        "Assumptions": [
+            "Düşük stres seviyesinde maksimum ekonomi sağlanabilir",
+            "Tüm branş çaplarında uygun çözümler mevcuttur",
+            "Standart takviye tasarımları kullanılabilir",
+        ],
+    },
+    {
+        "stress_min": 0.00,
+        "stress_min_inclusive": True,
+        "stress_max": 0.20,
+        "stress_max_inclusive": True,
+        "d_ratio_min": 0.50,
+        "d_ratio_min_inclusive": False,
         "d_ratio_max": 1.00,
         "d_ratio_max_inclusive": True,
         "recommendations": [
             {
                 "Type": "FABRICATED BRANCH / OLET / TEE",
                 "Priority": "Primary",
-                "Desc": "Stres <= %20. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır (d/D > 0.5 durumunda 831.4.2(h) kuralı geçerlidir). Ref: 831.4.1, 831.4.2(g), 831.4.2(h)",
+                "Desc": "Stres <= %20, d/D > %50. Bağlantı tipi üzerinde minimum kısıtlama vardır; ancak 831.4.2(h) gereği complete encirclement değerlendirilmelidir. Ref: 831.4.1, 831.4.2(h), 831.4.2(j), 831.4.2(k)",
             }
         ],
         "ClauseTrace": [
             "831.4.1 - Kaynaklı Branş Takviyesi (Alan Telafisi)",
-            "831.4.2(g) - Takviyenin Zorunlu Olmadığı Durumlar",
             "831.4.2(h) - Takviye Yarım Çevreyi Aştığında Tam Kuşatma Zorunlu",
+            "831.4.2(j) - Hot Tap / Plugging tee tipi fittingler (Fig I-1.1-4).",
+            "831.4.2(k) - MSS SP-97 fittingler run borusunun yarı çapına kadar; daha büyükleri ek mühendislik değerlendirmesi ile.",
         ],
         "Assumptions": [
             "Düşük stres seviyesinde maksimum ekonomi sağlanabilir",
@@ -576,12 +648,14 @@ def evaluate_design_factor(
                 )
                 base_F = 0.50
         elif "Fabricated Assembly" in facility_type_name or "Manifold" in facility_type_name:
+            max_F_allowed = 0.60
             if base_F > 0.60:
                 warnings.append(
                     f"ASME B31.8 Para 841.1.9(a): Fabricated assembly imalatlarında Class 1-2 için maksimum F=0.60 olmalıdır. ({base_F} -> 0.60 olarak sınırlandırıldı)"
                 )
                 base_F = 0.60
         elif "Crossing" in facility_type_name or "Geçiş" in facility_type_name:
+            max_F_allowed = 0.60
             if base_F > 0.60:
                 warnings.append(
                     f"ASME B31.8 Para 841.1.9(b): Yol/Nehir geçişlerinde F faktörü maksimum 0.60 olmalıdır. ({base_F} -> 0.60 olarak sınırlandırıldı)"
@@ -736,13 +810,12 @@ def auto_size_reinforcement_pad(
 
 # 7. ASME B31.8 Para 841.3.2 Hidrostatik Saha Test Basıncı Değerlendirmesi
 # Konum sınıfına göre minimum test basıncı oranı (MAOP çarpanı).
-# NOT: Bu oranlar repo mühendislik yorumudur; kesin değerler için lisanslı
-# ASME B31.8 Para 841.3.2/841.3.3 kopyası ile doğrulanmalıdır.
+# ASME B31.8-2025 Table 841.3.2-1 (p.54): Class 1/2 water = 1.25 × MOP; Class 3/4 = 1.50 × MOP.
 _HYDROTEST_FACTORS = {
-    "Class 1": 1.10,
+    "Class 1": 1.25,
     "Class 2": 1.25,
-    "Class 3": 1.40,
-    "Class 4": 1.40,
+    "Class 3": 1.50,
+    "Class 4": 1.50,
 }
 
 
@@ -810,6 +883,20 @@ class InputValidator:
     """Tüm girdilerin fiziksel ve mühendislik geçerliliğini kontrol eder."""
 
     @staticmethod
+    def _finite_float(val: Any) -> Optional[float]:
+        """Değeri güvenle float'a çevirir; NaN/sonsuz veya sayısal olmayan değerde None döner."""
+        try:
+            f = float(val)
+        except (TypeError, ValueError):
+            return None
+        return f if math.isfinite(f) else None
+
+    @staticmethod
+    def _dict_finite_float(data: Dict, key: str) -> Optional[float]:
+        """Dict alanını güvenle finite float'a çevirir; geçersiz/NaN/sonsuz ise None döner."""
+        return InputValidator._finite_float(data.get(key, 0))
+
+    @staticmethod
     def validate(
         P_val: float,
         P_unit: str,
@@ -831,71 +918,110 @@ class InputValidator:
         warnings = []
 
         # Basınç
-        if P_val <= 0:
+        P_val_f = InputValidator._finite_float(P_val)
+        if P_val_f is None:
+            errors.append("Basınç değeri geçersiz (NaN/sonsuz).")
+        elif P_val_f <= 0:
             errors.append("Basınç değeri sıfır veya negatif olamaz.")
 
         # Faktörler
-        if not (0 < F <= 1.0):
+        F_f = InputValidator._finite_float(F)
+        if F_f is None:
+            errors.append("Design Factor (F) değeri geçersiz (NaN/sonsuz).")
+        elif not (0 < F_f <= 1.0):
             errors.append(f"Design Factor (F={F}) 0-1 aralığında olmalıdır.")
-        if not (0 < E <= 1.0):
+        E_f = InputValidator._finite_float(E)
+        if E_f is None:
+            errors.append("Joint Factor (E) değeri geçersiz (NaN/sonsuz).")
+        elif not (0 < E_f <= 1.0):
             errors.append(f"Joint Factor (E={E}) 0-1 aralığında olmalıdır.")
-        if not (0 < T <= 1.0):
+        T_f = InputValidator._finite_float(T)
+        if T_f is None:
+            errors.append("Temperature Factor (T) değeri geçersiz (NaN/sonsuz).")
+        elif not (0 < T_f <= 1.0):
             errors.append(f"Temperature Factor (T={T}) 0-1 aralığında olmalıdır.")
 
         # Korozyon payı
-        if CA_mm < 0:
+        CA_mm_f = InputValidator._finite_float(CA_mm)
+        if CA_mm_f is None:
+            errors.append("Korozyon payı geçersiz (NaN/sonsuz).")
+        elif CA_mm_f < 0:
             errors.append("Korozyon payı negatif olamaz.")
 
         # Hadde toleransı
-        if not (0 <= mill_tol_percent < 100):
+        mill_tol_f = InputValidator._finite_float(mill_tol_percent)
+        if mill_tol_f is None:
+            errors.append("Hadde toleransı değeri geçersiz (NaN/sonsuz).")
+        elif not (0 <= mill_tol_f < 100):
             errors.append(f"Hadde toleransı (%{mill_tol_percent}) 0-100 aralığında olmalıdır.")
 
-        # Boru verileri
-        if run_data.get("OD_mm", 0) <= 0:
+        # Boru verileri (NaN/sonsuz ve sayısal olmayan değerlerde çökme önlenir)
+        run_od = InputValidator._dict_finite_float(run_data, "OD_mm")
+        run_wt = InputValidator._dict_finite_float(run_data, "WT_mm")
+        branch_od = InputValidator._dict_finite_float(branch_data, "OD_mm")
+        branch_wt = InputValidator._dict_finite_float(branch_data, "WT_mm")
+        run_smys = InputValidator._dict_finite_float(run_data, "SMYS_MPa")
+        branch_smys = InputValidator._dict_finite_float(branch_data, "SMYS_MPa")
+
+        if run_od is None:
+            errors.append("Ana hat dış çapı (OD) geçersiz (NaN/sonsuz).")
+        elif run_od <= 0:
             errors.append("Ana hat dış çapı (OD) sıfır veya negatif.")
-        if run_data.get("WT_mm", 0) <= 0:
+        if run_wt is None:
+            errors.append("Ana hat et kalınlığı (WT) geçersiz (NaN/sonsuz).")
+        elif run_wt <= 0:
             errors.append("Ana hat et kalınlığı (WT) sıfır veya negatif.")
-        if branch_data.get("OD_mm", 0) <= 0:
+        if branch_od is None:
+            errors.append("Branşman dış çapı (OD) geçersiz (NaN/sonsuz).")
+        elif branch_od <= 0:
             errors.append("Branşman dış çapı (OD) sıfır veya negatif.")
-        if branch_data.get("WT_mm", 0) <= 0:
+        if branch_wt is None:
+            errors.append("Branşman et kalınlığı (WT) geçersiz (NaN/sonsuz).")
+        elif branch_wt <= 0:
             errors.append("Branşman et kalınlığı (WT) sıfır veya negatif.")
 
-        # Çap kontrolü
-        if branch_data.get("OD_mm", 0) > run_data.get("OD_mm", 0):
+        # Çap kontrolü (yalnızca her iki değer de geçerli sayısal ise)
+        if run_od is not None and branch_od is not None and branch_od > run_od:
             errors.append("Branşman çapı ana hattan büyük olamaz!")
 
         # SMYS kontrolü
-        if run_data.get("SMYS_MPa", 0) <= 0:
+        if run_smys is None:
+            errors.append("Ana hat SMYS değeri geçersiz (NaN/sonsuz).")
+        elif run_smys <= 0:
             errors.append("Ana hat SMYS değeri sıfır veya negatif.")
-        if branch_data.get("SMYS_MPa", 0) <= 0:
+        if branch_smys is None:
+            errors.append("Branşman SMYS değeri geçersiz (NaN/sonsuz).")
+        elif branch_smys <= 0:
             errors.append("Branşman SMYS değeri sıfır veya negatif.")
 
-        # Net kalınlık uyarıları
-        tol_factor = max(0.01, 1.0 - mill_tol_percent / 100.0)
-        if thickness_basis == "minimum":
-            wt_h_net = run_data.get("WT_mm", 0) * tol_factor - CA_mm
-            wt_b_net = branch_data.get("WT_mm", 0) * tol_factor - CA_mm
-        else:
-            wt_h_net = run_data.get("WT_mm", 0) - CA_mm
-            wt_b_net = branch_data.get("WT_mm", 0) - CA_mm
+        # Net kalınlık uyarıları (yalnızca ilgili girdiler geçerliyse değerlendirilir)
+        if run_wt is not None and branch_wt is not None and CA_mm_f is not None:
+            mill_tol_safe = mill_tol_f if mill_tol_f is not None else 0.0
+            tol_factor = max(0.01, 1.0 - mill_tol_safe / 100.0)
+            if thickness_basis == "minimum":
+                wt_h_net = run_wt * tol_factor - CA_mm_f
+                wt_b_net = branch_wt * tol_factor - CA_mm_f
+            else:
+                wt_h_net = run_wt - CA_mm_f
+                wt_b_net = branch_wt - CA_mm_f
 
-        if wt_h_net <= 0:
-            errors.append(f"Ana hat et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
-        if wt_b_net <= 0:
-            errors.append(f"Branşman et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
+            if wt_h_net <= 0:
+                errors.append(f"Ana hat et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
+            if wt_b_net <= 0:
+                errors.append(f"Branşman et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
 
-        # Uyarılar
-        if CA_mm > run_data.get("WT_mm", 0) * 0.3:
-            warnings.append("Korozyon payı ana hat et kalınlığının %30'unu aşıyor — kontrol edin.")
+            # Uyarılar
+            if CA_mm_f > run_wt * 0.3:
+                warnings.append("Korozyon payı ana hat et kalınlığının %30'unu aşıyor — kontrol edin.")
 
         # ASME B31.8 841.1.9 Fabricated Assemblies F Factor Check
-        if F > 0.60:
+        if F_f is not None and F_f > 0.60:
             warnings.append(
                 f"ASME B31.8 Para 841.1.9 uyarısı: Branşman/Fabricated assembly "
                 f"imalatlarında F={F} değeri yüksek olabilir (Genelde Class 1 & 2 "
                 f"için maks 0.60, Class 3 & 4 için maks 0.50 kullanılır)."
             )
-        elif F > 0.50:
+        elif F_f is not None and F_f > 0.50:
             warnings.append(
                 f"ASME B31.8 Para 841.1.9 uyarısı: F={F}. Eğer tesisiniz Class 3 "
                 f"veya 4 ise branşman imalatında F faktörü maks 0.50 olmalıdır."
@@ -966,6 +1092,9 @@ class PressureCalculator:
         eff_E = E if (E is not None and E > 0) else self.E
         eff_F = F if (F is not None and F > 0) else self.F
         eff_T = T if (T is not None and T > 0) else self.T
+        if any(InputValidator._finite_float(v) is None for v in (OD_mm, SMYS_MPa, eff_F, eff_E, eff_T)):
+            logger.error("Barlow formülü girdisi sonlu değil (NaN/Inf): OD=%.3f SMYS=%.3f", OD_mm, SMYS_MPa)
+            return 0.0
         denom = 2.0 * SMYS_MPa * eff_F * eff_E * eff_T
         if denom <= 0:
             logger.error("Barlow formülü paydası sıfır veya negatif!")
@@ -1205,63 +1334,6 @@ class DecisionMatrixEvaluator:
             traces = [self._make_trace_item("Table 831.4.2-1", decision_table_note)]
             assumptions = [material_note]
 
-            if "FULL ENCIRCLEMENT" in rec_type or "SPLIT TEE" in rec_type:
-                traces.append(
-                    self._make_trace_item(
-                        "Para 831.4.2(a)/(e)/(j)",
-                        "Full-encirclement hardware is used for the large-branch route in this recommendation.",
-                    )
-                )
-            elif "WELDING TEE" in rec_type and stress_ratio > 0.50 and d_ratio > 0.50:
-                traces.append(
-                    self._make_trace_item(
-                        "Para 831.4.2(a)/(e)/(f)",
-                        "Large-branch, high-stress new construction is routed toward tee-style or full-encirclement solutions.",
-                    )
-                )
-            elif "WELDING TEE" in rec_type:
-                traces.append(
-                    self._make_trace_item(
-                        "Para 831.4.2(i)",
-                        "Tee-style branch recommendation covers the mid-range d/D band in the decision matrix.",
-                    )
-                )
-            elif "FABRICATED BRANCH" in rec_type and stress_ratio <= 0.20:
-                traces.append(
-                    self._make_trace_item(
-                        "Para 831.4.1", "Low-stress branch geometry still remains subject to reinforcement checks."
-                    )
-                )
-            elif "FABRICATED BRANCH" in rec_type:
-                traces.append(
-                    self._make_trace_item(
-                        "Para 831.4.2(d)(e)",
-                        "Fabricated branch remains acceptable in the smaller-branch moderate-stress range when reinforcement checks are satisfied.",
-                    )
-                )
-            elif "WELDOLET" in rec_type or "OLET" in rec_type or "PAD" in rec_type or "SADDLE" in rec_type:
-                if stress_ratio > 0.50:
-                    traces.append(
-                        self._make_trace_item(
-                            "Para 831.4.2(d)(i)(j)",
-                            "Reinforced branch fittings cover the small- to medium-branch high-stress ranges in the decision matrix.",
-                        )
-                    )
-                elif stress_ratio > 0.20:
-                    traces.append(
-                        self._make_trace_item(
-                            "Para 831.4.2(d)(e)(i)",
-                            "Reinforced branch fittings remain available in the moderate-stress decision ranges.",
-                        )
-                    )
-                else:
-                    traces.append(
-                        self._make_trace_item(
-                            "Para 831.4.1",
-                            "Even when fitting choice is broad, reinforcement requirements still need to be checked.",
-                        )
-                    )
-
             if op_type == "Hot Tap":
                 assumptions.append(
                     "Hot tap branch selection still requires operating, welding, and in-service procedure review."
@@ -1350,6 +1422,21 @@ class DecisionMatrixEvaluator:
 
         if errors:
             return {"status": "FAIL", "errors": errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
+
+        # (C) Sonlu ve pozitif girdi kontrolleri — NaN/Inf/sıfır bölme koruması
+        # stress_ratio = hoop / SMYS ve d_ratio = branch_OD / run_OD bölmelerinden önce.
+        run_smys = InputValidator._finite_float(run.get("SMYS_MPa"))
+        run_od = InputValidator._finite_float(run.get("OD_mm"))
+        branch_od = InputValidator._finite_float(branch.get("OD_mm"))
+        guard_errors = []
+        if run_smys is None or run_smys <= 0:
+            guard_errors.append("Ana hat SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+        if run_od is None or run_od <= 0:
+            guard_errors.append("Ana hat dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+        if branch_od is None or branch_od <= 0:
+            guard_errors.append("Branşman dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+        if guard_errors:
+            return {"status": "FAIL", "errors": guard_errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
 
         hoop_stress_h = self.pressure_calc.calc_hoop_stress(run["OD_mm"], wt_h_net)
         stress_ratio = hoop_stress_h / run["SMYS_MPa"]
@@ -2046,13 +2133,11 @@ class PipelineExpertEngine:
                 "info",
                 f"API 1104 Annex B: {hot_tap_guidance['recommendation']}",
             )
-            cutter_check = check_hot_tap_cutter_clearance(
-                cutter_od_mm=branch_id, branch_id_mm=branch_id
-            )
             self._add_message(
                 "info",
                 f"Hot Tap Cutter Kontrolü: Branşman iç çapı (ID) {branch_id:.1f} mm. Cutter seçimi bu iç çapa uygun (maks. cutter OD ≤ {branch_id:.1f} mm) olmalıdır.",
             )
+            # Fiziksel maksimum cutter OD, branşman iç çapına (ID) eşittir.
             hot_tap_guidance["cutter_max_od_mm"] = branch_id
 
             # Battelle / API RP 2201 güvenli maksimum işletme basıncı (P_safe)

@@ -150,6 +150,34 @@ class TestCheckForUpdate:
         assert uc.check_for_update("3.6.1")["status"] == "error"
 
 
+class TestHttpsOrNone:
+    """`_https_or_none` güvenlik guard'ı: yalnızca HTTPS URL'lerine izin verir."""
+
+    def test_valid_https_url_returned_unchanged(self):
+        url = "https://github.com/example/repo/releases/tag/v3.7.0"
+        assert uc._https_or_none(url) == url
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            "http://github.com/example/repo",
+            "ftp://example.com/file",
+            "//github.com/example/repo",
+            "github.com/example/repo",
+            "",
+        ],
+    )
+    def test_non_https_schemes_return_none(self, bad):
+        assert uc._https_or_none(bad) is None
+
+    def test_non_string_inputs_return_none(self):
+        assert uc._https_or_none(None) is None
+        assert uc._https_or_none(123) is None
+        assert uc._https_or_none(["https://example.com/x"]) is None
+        assert uc._https_or_none({"url": "https://example.com/x"}) is None
+        assert uc._https_or_none(("https://example.com/x",)) is None
+
+
 class TestCache:
     def test_cache_avoids_second_fetch(self, monkeypatch):
         uc.clear_cache()

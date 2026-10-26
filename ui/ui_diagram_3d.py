@@ -21,6 +21,8 @@ import numpy as np
 import plotly.graph_objects as go
 from typing import Dict, Any, Optional
 
+from i18n import t
+
 
 def _lateral_offset(z, r_h, cos_b, sin_b):
     """Eğik (lateral) branşmanda X ekseni yönündeki kayma (mm)."""
@@ -81,7 +83,7 @@ def create_3d_cad_model_figure(
     # Manşon basınç sınırı bilgisi (analysis_res içindeki split_tee dict'inden)
     st_info = analysis_res.get("split_tee") or {}
     pressure_containing = bool(st_info.get("sleeve_pressure_containing", True))
-    split_label = "Basınçlı" if pressure_containing else "Takviye"
+    split_label = t("diagram.split_label_pressure", "Basınçlı") if pressure_containing else t("diagram.split_label_reinforce", "Takviye")
 
     beta_deg = float(analysis_res.get("branch_angle_deg", branch_angle_deg or 90.0))
     beta_rad = math.radians(beta_deg)
@@ -147,9 +149,9 @@ def create_3d_cad_model_figure(
         x=X_h, y=Y_h, z=Z_h,
         colorscale=[[0, "#64748B"], [0.5, "#94A3B8"], [1, "#CBD5E1"]],
         showscale=False, opacity=0.92,
-        name="Ana Hat (Header Pipe)",
+        name=t("diagram.header_pipe_name", "Ana Hat (Header Pipe)"),
         hoverinfo="text",
-        hovertext=f"Ana Boru (Header): OD = {run_od:.1f} mm, WT = {run_wt:.1f} mm",
+        hovertext=t("diagram.header_pipe_hover", "Ana Boru (Header): OD = {run_od:.1f} mm, WT = {run_wt:.1f} mm", run_od=run_od, run_wt=run_wt),
         lighting=dict(ambient=0.4, diffuse=0.6, specular=0.5, roughness=0.3)
     ))
 
@@ -176,41 +178,44 @@ def create_3d_cad_model_figure(
             # Sockolet: kısa, bodur gövde + üstte soket yuvası halkası
             _frustum(r_h * 0.99, r_h + h_sock, r_b * 1.5, r_b, 20, 48,
                      [[0, "#7C2D12"], [0.5, "#B45309"], [1, "#F59E0B"]],
-                     "Sockolet Gövdesi (Forged)",
-                     "Sockolet: kısa soket-yuvalı dövme gövde (MSS SP-97)")
+                     t("diagram.sockolet_body", "Sockolet Gövdesi (Forged)"),
+                     t("diagram.sockolet_hover", "Sockolet: kısa soket-yuvalı dövme gövde (MSS SP-97)"))
             # Soket yuvası üst halkası
             phi = np.linspace(0, 2 * np.pi, 48)
             fig.add_trace(_ring_trace(
                 phi, r_b * np.cos(phi), r_b * np.sin(phi),
                 np.full_like(phi, r_h + h_sock), "#78350F", 3,
-                "Soket Yuvası (Socket Bore)", "Sockolet soket yuvası (Socket Bore)"
+                t("diagram.socket_bore_name", "Soket Yuvası (Socket Bore)"),
+                t("diagram.socket_bore_hover", "Sockolet soket yuvası (Socket Bore)")
             ))
         else:
             # Weldolet: uzun konik integral gövde
             _frustum(r_h * 0.99, r_h + h_olet, r_b * 1.3, r_b * 0.9, 26, 50,
                      [[0, "#B45309"], [0.5, "#D97706"], [1, "#F59E0B"]],
-                     "Weldolet Gövdesi (Forged)",
-                     "Weldolet: uzun integral takviyeli dövme gövde (MSS SP-97)")
+                     t("diagram.weldolet_body", "Weldolet Gövdesi (Forged)"),
+                     t("diagram.weldolet_hover", "Weldolet: uzun integral takviyeli dövme gövde (MSS SP-97)"))
             # Weldolet taban halkası (ana hatta oturma)
             phi = np.linspace(0, 2 * np.pi, 50)
             fig.add_trace(_ring_trace(
                 phi, r_b * 1.3 * np.cos(phi), r_b * 1.3 * np.sin(phi),
                 np.full_like(phi, r_h + 1.0), "#92400E", 3,
-                "Weldolet Tabanı", "Weldolet ana hatta oturma (base)"
+                t("diagram.weldolet_base_name", "Weldolet Tabanı"),
+                t("diagram.weldolet_base_hover", "Weldolet ana hatta oturma (base)")
             ))
 
     elif is_welding_tee:
         # Tam fabrika Welding Tee: geniş yaka + branşman namlusu
         _frustum(r_h * 0.99, r_h + h_neck, r_b * 1.5, r_b, 26, 50,
                  [[0, "#334155"], [0.5, "#475569"], [1, "#64748B"]],
-                 "Welding Tee Yaka & Boyun (Factory)",
-                 "Fabrika welding tee: geniş yaka + kalın boyun (ASME B16.9)")
+                 t("diagram.welding_tee_neck", "Welding Tee Yaka & Boyun (Factory)"),
+                 t("diagram.welding_tee_hover", "Fabrika welding tee: geniş yaka + kalın boyun (ASME B16.9)"))
         # Yaka üst kenar halkası
         phi = np.linspace(0, 2 * np.pi, 50)
         fig.add_trace(_ring_trace(
             phi, r_b * np.cos(phi), r_b * np.sin(phi),
             np.full_like(phi, r_h + h_neck), "#1E293B", 3,
-            "Tee Boyun Ucu", "Welding tee branşman namlusu başlangıcı"
+            t("diagram.tee_neck_end", "Tee Boyun Ucu"),
+            t("diagram.tee_neck_end_hover", "Welding tee branşman namlusu başlangıcı")
         ))
 
     elif is_sleeve:
@@ -226,36 +231,36 @@ def create_3d_cad_model_figure(
         color = [[0, "#164E63"], [0.5, "#0891B2"], [1, "#67E8F9"]] if pressure_containing else \
                 [[0, "#164E63"], [0.5, "#06B6D4"], [1, "#67E8F9"]]
         hover_extra = (
-            " | 831.4.2(j) basınç taşıyan uç çevresel kaynaklı"
+            t("diagram.sleeve_hover_extra", " | 831.4.2(j) basınç taşıyan uç çevresel kaynaklı")
             if (pressure_containing and op_type_hint == "Hot Tap")
             else ""
         )
         fig.add_trace(go.Surface(
             x=XS, y=YS, z=ZS, colorscale=color, showscale=False, opacity=0.55,
-            name="Full Encirclement Sleeve (Manşon)",
+            name=t("diagram.sleeve_name", "Full Encirclement Sleeve (Manşon)"),
             hoverinfo="text",
             hovertext=(
-                f"{split_label} manşon: T_sleeve = {t_sleeve:.1f} mm, Boy = {l_sleeve:.0f} mm"
-                f" (Appendix F 2d = {2.0 * d_hole:.0f} mm){hover_extra}"
+                t("diagram.sleeve_hover", "{split_label} manşon: T_sleeve = {t_sleeve:.1f} mm, Boy = {l_sleeve:.0f} mm (Appendix F 2d = {d2:.0f} mm)", split_label=split_label, t_sleeve=t_sleeve, l_sleeve=l_sleeve, d2=2.0 * d_hole)
+                + hover_extra
             ),
             lighting=dict(ambient=0.5, diffuse=0.7, specular=0.6, roughness=0.3)
         ))
         # Boyuna kaynak hatları (ön + arka)
-        for sy, sname in [(-r_slv, "Manşon Alt Boyuna Kaynağı"), (r_slv, "Manşon Üst Boyuna Kaynağı")]:
+        for sy, sname in [(-r_slv, t("diagram.sleeve_weld_lower", "Manşon Alt Boyuna Kaynağı")), (r_slv, t("diagram.sleeve_weld_upper", "Manşon Üst Boyuna Kaynağı"))]:
             fig.add_trace(_ring_trace(
                 np.linspace(-l_sleeve / 2.0, l_sleeve / 2.0, 20),
                 np.linspace(-l_sleeve / 2.0, l_sleeve / 2.0, 20),
                 np.full(20, sy), np.full(20, 0.0),
                 "#F59E0B", 4, sname,
-                "Manşon boyuna kök kaynağı (backing strip / ASME B31.8-2025)"
+                t("diagram.sleeve_weld_hover", "Manşon boyuna kök kaynağı (backing strip / ASME B31.8-2025)")
             ))
         # Uç çevresel kaynak halkaları
         for ex in (-l_sleeve / 2.0, l_sleeve / 2.0):
             phi = np.linspace(0, 2 * np.pi, 50)
             fig.add_trace(_ring_trace(
                 phi, np.full_like(phi, ex), r_slv * np.cos(phi), r_slv * np.sin(phi),
-                "#F59E0B", 4, "Manşon Uç Çevresel Kaynağı",
-                "Manşon uç çevresel (circumferential) kaynağı"
+                "#F59E0B", 4, t("diagram.sleeve_circ_weld", "Manşon Uç Çevresel Kaynağı"),
+                t("diagram.sleeve_circ_weld_hover", "Manşon uç çevresel (circumferential) kaynağı")
             ))
 
     elif is_saddle:
@@ -272,9 +277,9 @@ def create_3d_cad_model_figure(
             x=XS, y=YS, z=ZS,
             colorscale=[[0, "#78350F"], [0.5, "#D97706"], [1, "#FBBF24"]],
             showscale=False, opacity=0.75,
-            name="Saddle (Yarım Eyer Manşonu)",
+            name=t("diagram.saddle_name", "Saddle (Yarım Eyer Manşonu)"),
             hoverinfo="text",
-            hovertext=f"Saddle: T ≈ {t_sleeve:.1f} mm, Boy ≈ {l_sleeve:.0f} mm",
+            hovertext=t("diagram.saddle_hover", "Saddle: T ≈ {t_sleeve:.1f} mm, Boy ≈ {l_sleeve:.0f} mm", t_sleeve=t_sleeve, l_sleeve=l_sleeve),
             lighting=dict(ambient=0.5, diffuse=0.7, specular=0.6, roughness=0.3)
         ))
         # Eyer boyuna kaynak kenarları
@@ -283,8 +288,8 @@ def create_3d_cad_model_figure(
             fig.add_trace(_ring_trace(
                 xs_l, xs_l,
                 r_slv * np.cos(se) * np.ones_like(xs_l), r_slv * np.sin(se) * np.ones_like(xs_l),
-                "#B45309", 4, "Saddle Boyuna Kaynağı",
-                "Saddle kenar boyuna kaynağı"
+                "#B45309", 4, t("diagram.saddle_weld", "Saddle Boyuna Kaynağı"),
+                t("diagram.saddle_weld_hover", "Saddle kenar boyuna kaynağı")
             ))
 
     elif is_pad:
@@ -313,9 +318,9 @@ def create_3d_cad_model_figure(
             x=PX_masked, y=PY_masked, z=PZ_masked,
             colorscale=[[0, "#D97706"], [0.5, "#F59E0B"], [1, "#FDE68A"]],
             showscale=False, opacity=0.98,
-            name="Takviye Pedi / Saddle (Reinforcement)",
+            name=t("diagram.pad_saddle_name", "Takviye Pedi / Saddle (Reinforcement)"),
             hoverinfo="text",
-            hovertext=f"Takviye (A4): T = {t_pad:.1f} mm, D = {d_pad:.1f} mm",
+            hovertext=t("diagram.pad_saddle_hover", "Takviye (A4): T = {t_pad:.1f} mm, D = {d_pad:.1f} mm", t_pad=t_pad, d_pad=d_pad),
             lighting=dict(ambient=0.5, diffuse=0.8, specular=0.7, roughness=0.2)
         ))
         # Vent deliği (yalnızca kapalı pad tipinde)
@@ -328,10 +333,10 @@ def create_3d_cad_model_figure(
                 x=[wh_x], y=[wh_y], z=[wh_z],
                 mode="markers+text",
                 marker=dict(size=6, color="#0F172A", symbol="circle"),
-                text=["Weep Hole"], textposition="top center",
-                name="Vent Deliği (Weep Hole)",
+                text=[t("diagram.weep_text_3d", "Weep Hole")], textposition="top center",
+                name=t("diagram.weep_name", "Vent Deliği (Weep Hole)"),
                 hoverinfo="text",
-                hovertext="Takviye Pedi Gaz Tahliye Vent Deliği (ASME B31.8 831.4.1(c))"
+                hovertext=t("diagram.weep_hover_3d", "Takviye Pedi Gaz Tahliye Vent Deliği (ASME B31.8 831.4.1(c))")
             ))
 
     # -------------------------------------------------------------
@@ -351,9 +356,9 @@ def create_3d_cad_model_figure(
         x=X_b, y=Y_b, z=Z_b,
         colorscale=[[0, "#475569"], [0.5, "#64748B"], [1, "#94A3B8"]],
         showscale=False, opacity=0.95,
-        name="Branşman (Branch Pipe)",
+        name=t("diagram.branch_pipe_name", "Branşman (Branch Pipe)"),
         hoverinfo="text",
-        hovertext=f"Branşman: OD = {branch_od:.1f} mm, WT = {branch_wt:.1f} mm (Açı = {beta_deg:.1f}°)",
+        hovertext=t("diagram.branch_pipe_hover", "Branşman: OD = {branch_od:.1f} mm, WT = {branch_wt:.1f} mm (Açı = {angle:.1f}°)", branch_od=branch_od, branch_wt=branch_wt, angle=beta_deg),
         lighting=dict(ambient=0.4, diffuse=0.7, specular=0.6, roughness=0.3)
     ))
 
@@ -364,7 +369,8 @@ def create_3d_cad_model_figure(
     fig.add_trace(_ring_trace(
         phi_top, r_b * np.cos(phi_top) + lat_top, r_b * np.sin(phi_top),
         np.full_like(phi_top, z_top), "#94A3B8", 3,
-        "Branşman Açık Ağız (Bevel)", "Branşman borusu açık uç / kaynak ağzı"
+        t("diagram.branch_bevel_name", "Branşman Açık Ağız (Bevel)"),
+        t("diagram.branch_bevel_hover", "Branşman borusu açık uç / kaynak ağzı")
     ))
 
     # -------------------------------------------------------------
@@ -383,8 +389,8 @@ def create_3d_cad_model_figure(
     w_z = np.sqrt(np.maximum(0.0, (r_h + (t_pad if is_pad and has_pad else 0.0))**2 - w_y**2)) + 2.0
     fig.add_trace(_ring_trace(
         weld_phi, w_x, w_y, w_z, "#A855F7", 6,
-        "Kaynak Dikişi (Fillet Weld)",
-        f"ASME B31.8-2025 Fig. I-1.1-1 köşe kaynağı (min W1 = {w_leg:.1f} mm, 3B/8 ≥ 6.35)"
+        t("diagram.weld_bead_name", "Kaynak Dikişi (Fillet Weld)"),
+        t("diagram.weld_bead_hover", "ASME B31.8-2025 Fig. I-1.1-1 köşe kaynağı (min W1 = {w_leg:.1f} mm, 3B/8 ≥ 6.35)", w_leg=w_leg)
     ))
 
     # d_hole açık ağız dash halkası (branşman geçişinde)
@@ -396,9 +402,9 @@ def create_3d_cad_model_figure(
         z=np.full_like(d_hole_ring_phi, r_h + 0.5),
         mode="lines",
         line=dict(color="#0284C7", width=4, dash="dash"),
-        name=f"d_hole ({analysis_res.get('d_hole_basis') or 'ID'})",
+        name=t("diagram.d_hole_3d_name", "d_hole ({basis})", basis=analysis_res.get('d_hole_basis') or 'ID'),
         hoverinfo="text",
-        hovertext=f"Açıklık delik çapı d = {d_hole:.1f} mm ({analysis_res.get('d_hole_basis') or 'ID'}) — 831.4.1(c)",
+        hovertext=t("diagram.d_hole_3d_hover", "Açıklık delik çapı d = {d:.1f} mm ({basis}) — 831.4.1(c)", d=d_hole, basis=analysis_res.get('d_hole_basis') or 'ID'),
         showlegend=True,
     ))
 
@@ -410,7 +416,8 @@ def create_3d_cad_model_figure(
         pw_z = np.sqrt(np.maximum(0.0, r_h**2 - pw_y**2))
         fig.add_trace(_ring_trace(
             pw_phi, pw_x, pw_y, pw_z, "#9333EA", 5,
-            "Pad Dış Kaynak Dikişi", "Pad-Ana Hat Çevresel Kaynak Dikişi"
+            t("diagram.pad_outer_weld_name", "Pad Dış Kaynak Dikişi"),
+            t("diagram.pad_outer_weld_hover_3d", "Pad-Ana Hat Çevresel Kaynak Dikişi")
         ))
 
     # -------------------------------------------------------------
@@ -418,22 +425,22 @@ def create_3d_cad_model_figure(
     # -------------------------------------------------------------
     labels = []
     labels.append(dict(
-        x=[l_header / 2.0], y=[r_h + 20], z=[0.0], text=[f"OD {run_od:.0f} mm"],
-        color="#334155", name="Ebat: Ana Hat OD"))
+        x=[l_header / 2.0], y=[r_h + 20], z=[0.0], text=[t("diagram.dim_text_od", "OD {od:.0f} mm", od=run_od)],
+        color="#334155", name=t("diagram.dim_header_od", "Ebat: Ana Hat OD")))
     labels.append(dict(
-        x=[lat_top], y=[0.0], z=[z_top + 40], text=[f"OD {branch_od:.0f} mm"],
-        color="#334155", name="Ebat: Branşman OD"))
+        x=[lat_top], y=[0.0], z=[z_top + 40], text=[t("diagram.dim_text_od", "OD {od:.0f} mm", od=branch_od)],
+        color="#334155", name=t("diagram.dim_branch_od", "Ebat: Branşman OD")))
     labels.append(dict(
-        x=[0.0], y=[0.0], z=[r_h - 40], text=[f"Açı {beta_deg:.0f}°"],
-        color="#334155", name="Ebat: Branşman Açısı"))
+        x=[0.0], y=[0.0], z=[r_h - 40], text=[t("diagram.dim_text_angle", "Açı {angle:.0f}°", angle=beta_deg)],
+        color="#334155", name=t("diagram.dim_branch_angle", "Ebat: Branşman Açısı")))
     if is_sleeve or is_saddle:
         labels.append(dict(
-            x=[l_sleeve / 2.0 + 30], y=[0.0], z=[0.0], text=[f"T ≈ {t_sleeve:.0f} mm"],
-            color="#0E7490", name="Ebat: Manşon Kalınlığı"))
+            x=[l_sleeve / 2.0 + 30], y=[0.0], z=[0.0], text=[t("diagram.dim_text_t_approx", "T ≈ {t:.0f} mm", t=t_sleeve)],
+            color="#0E7490", name=t("diagram.dim_sleeve_thickness", "Ebat: Manşon Kalınlığı")))
     if is_pad and has_pad:
         labels.append(dict(
-            x=[r_pad + 20], y=[0.0], z=[0.0], text=[f"T {t_pad:.0f} mm"],
-            color="#92400E", name="Ebat: Pad Kalınlığı"))
+            x=[r_pad + 20], y=[0.0], z=[0.0], text=[t("diagram.dim_text_t", "T {t:.0f} mm", t=t_pad)],
+            color="#92400E", name=t("diagram.dim_pad_thickness", "Ebat: Pad Kalınlığı")))
 
     for lab in labels:
         fig.add_trace(go.Scatter3d(
@@ -448,17 +455,23 @@ def create_3d_cad_model_figure(
     # -------------------------------------------------------------
     # 6. 3D CAD LAYOUT & KAMERA
     # -------------------------------------------------------------
+    _title_3d = t(
+        "diagram.title_3d",
+        "<b>3D CAD İnteraktif Boru & Branşman Modeli</b> — {run_od:.0f} mm × {branch_od:.0f} mm (Açı: {angle:.1f}°)",
+        run_od=run_od, branch_od=branch_od, angle=beta_deg,
+    )
+    _title_3d += f" | Fitting: {fitting_type or 'Fabricated Branch'}"
+    if is_sleeve:
+        _title_3d += f" | {split_label}"
     fig.update_layout(
         title=dict(
-            text=f"<b>3D CAD İnteraktif Boru & Branşman Modeli</b> — {run_od:.0f} mm × {branch_od:.0f} mm"
-                 f" (Açı: {beta_deg:.1f}°) | Fitting: {fitting_type or 'Fabricated Branch'}"
-                 + (f" | {split_label}" if is_sleeve else ""),
+            text=_title_3d,
             font=dict(size=15, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
         ),
         scene=dict(
-            xaxis=dict(title="Uzunluk X (mm)", showbackground=True, backgroundcolor="#F1F5F9", gridcolor="#CBD5E1"),
-            yaxis=dict(title="Genişlik Y (mm)", showbackground=True, backgroundcolor="#F1F5F9", gridcolor="#CBD5E1"),
-            zaxis=dict(title="Yükseklik Z (mm)", showbackground=True, backgroundcolor="#F8FAFC", gridcolor="#CBD5E1"),
+            xaxis=dict(title=t("diagram.axis_length_x", "Uzunluk X (mm)"), showbackground=True, backgroundcolor="#F1F5F9", gridcolor="#CBD5E1"),
+            yaxis=dict(title=t("diagram.axis_width_y", "Genişlik Y (mm)"), showbackground=True, backgroundcolor="#F1F5F9", gridcolor="#CBD5E1"),
+            zaxis=dict(title=t("diagram.axis_height_z", "Yükseklik Z (mm)"), showbackground=True, backgroundcolor="#F8FAFC", gridcolor="#CBD5E1"),
             aspectmode="data",
             camera=dict(eye=dict(x=1.6, y=-1.6, z=1.3), up=dict(x=0, y=0, z=1))
         ),

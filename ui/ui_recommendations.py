@@ -4,6 +4,7 @@ UI Tavsiye Bölümleri - ASME B31.8 Pipeline Designer V3.1
 
 import streamlit as st
 from engine import PipelineExpertEngine, InputValidator
+from i18n import t
 from ui.ui_utils import show_engine_messages, render_trace_block, render_recommendation_card
 from ui.ui_decision_matrix import (
     create_decision_matrix_figure,
@@ -11,8 +12,35 @@ from ui.ui_decision_matrix import (
     create_fitting_comparison_table,
     get_fitting_details,
     extract_clause_ids,
+    get_clause_note,
     format_clause_reference,
 )
+
+_DM_TECH_KEYS = (
+    "P_val", "P_unit", "F", "E", "T_factor", "CA_mm", "op_type",
+    "design_temp", "mill_tol_percent", "thickness_basis", "branch_angle_deg",
+    "location_class", "facility_type", "seam_type", "is_sour_service", "d_hole_type",
+)
+
+
+def _dm_inputs_stale(eng_kwargs, run_data, branch_data, current):
+    """True if current technical/geometry inputs differ from the cached DM snapshot.
+
+    `eng_kwargs`: the Step-1 snapshot dict; may carry "run_data"/"branch_data"
+        keys holding the geometry at the time of the DM evaluation.
+    `run_data` / `branch_data`: current pipe geometry dicts.
+    `current`: dict of current technical inputs keyed like `eng_kwargs`.
+    """
+    if not eng_kwargs:
+        return True
+    for key in _DM_TECH_KEYS:
+        if (current or {}).get(key) != eng_kwargs.get(key):
+            return True
+    if (run_data or {}) != (eng_kwargs.get("run_data") or {}):
+        return True
+    if (branch_data or {}) != (eng_kwargs.get("branch_data") or {}):
+        return True
+    return False
 
 
 def render_step1_recommendations(
@@ -22,7 +50,7 @@ def render_step1_recommendations(
     d_hole_type="ID"
 ):
     """Aşama 1: Karar matrisi önerilerini render eder."""
-    if st.button("AŞAMA 1: Tavsiyeleri al (çözüm matrisi)", type="primary", use_container_width=True):
+    if st.button(t("recs.btn_step1", "AŞAMA 1: Tavsiyeleri al (çözüm matrisi)"), type="primary", use_container_width=True):
         val_errors, val_warnings = InputValidator.validate(
             P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
             run_data=run_data, branch_data=branch_data,
@@ -34,6 +62,7 @@ def render_step1_recommendations(
             st.warning(f"⚠️ {warning_text}")
 
         if val_errors:
+            st.caption(t("ux4.validation_help", "Aşağıdaki değerleri düzeltip tekrar deneyin. Hata mesajı ilgili alanı gösterir."))
             for error_text in val_errors:
                 st.error(f"❌ {error_text}")
         else:
@@ -82,6 +111,8 @@ def render_step1_recommendations(
                     "seam_type": seam_type,
                     "is_sour_service": is_sour_service,
                     "d_hole_type": d_hole_type,
+                    "run_data": run_data,
+                    "branch_data": branch_data,
                 }
                 st.session_state.run_data = run_data
                 st.session_state.branch_data = branch_data
@@ -97,11 +128,11 @@ def render_step2_recommendations(
     sleeve_pressure_containing=True, d_hole_type="ID"
 ):
     """Aşama 2: Karar matrisi sonuçlarını tekrar render eder."""
-    st.success("✅ Aşama 1 tamamlandı.")
+    st.success(t("recs.step1_complete", "✅ Aşama 1 tamamlandı."))
 
     col_back, _ = st.columns([1, 5])
     with col_back:
-        if st.button("⬅️ Parametrelere Dön", key="back_to_step1"):
+        if st.button(t("recs.btn_back", "⬅️ Parametrelere Dön"), key="back_to_step1"):
             st.session_state.step = 1
             st.session_state.dm_results = None
             st.session_state.analysis_results = None
@@ -117,6 +148,7 @@ def render_step2_recommendations(
     )
 
     if val_errors:
+        st.caption(t("ux4.validation_help", "Aşağıdaki değerleri düzeltip tekrar deneyin. Hata mesajı ilgili alanı gösterir."))
         for error_text in val_errors:
             st.error(f"❌ {error_text}")
         st.stop()
@@ -124,26 +156,50 @@ def render_step2_recommendations(
     for warning_text in val_warnings:
         st.warning(f"⚠️ {warning_text}")
 
-    temp_eng = PipelineExpertEngine(
-        P_val=P_val,
-        P_unit=P_unit,
-        F=F,
-        E=E,
-        T=T_factor,
-        CA_mm=CA_mm,
-        op_type=op_type,
-        weld_legs={"inner": 0.0, "outer": 0.0},
-        pad_props={"has_pad": False},
-        design_temp=design_temp,
-        fitting_smys=240.0,
-        mill_tol_percent=mill_tol_percent,
-        thickness_basis=thickness_basis,
-        branch_angle_deg=branch_angle_deg,
-        location_class=location_class,
-        facility_type=facility_type,
-        seam_type=seam_type,
-    )
-    dm_res = temp_eng.evaluate_decision_matrix(run_data, branch_data)
+    current_inputs = {
+        "P_val": P_val,
+        "P_unit": P_unit,
+        "F": F,
+        "E": E,
+        "T_factor": T_factor,
+        "CA_mm": CA_mm,
+        "op_type": op_type,
+        "design_temp": design_temp,
+        "mill_tol_percent": mill_tol_percent,
+        "thickness_basis": thickness_basis,
+        "branch_angle_deg": branch_angle_deg,
+        "location_class": location_class,
+        "facility_type": facility_type,
+        "seam_type": seam_type,
+        "is_sour_service": is_sour_service,
+        "d_hole_type": d_hole_type,
+    }
+
+    dm_res = st.session_state.get("dm_results")
+    if not dm_res or _dm_inputs_stale(
+        st.session_state.get("eng_kwargs"), run_data, branch_data, current_inputs
+    ):
+        # dm_results yoksa veya teknik/geometri girdileri bayatsa karar matrisi yeniden hesaplanır
+        temp_eng = PipelineExpertEngine(
+            P_val=P_val,
+            P_unit=P_unit,
+            F=F,
+            E=E,
+            T=T_factor,
+            CA_mm=CA_mm,
+            op_type=op_type,
+            weld_legs={"inner": 0.0, "outer": 0.0},
+            pad_props={"has_pad": False},
+            design_temp=design_temp,
+            fitting_smys=240.0,
+            mill_tol_percent=mill_tol_percent,
+            thickness_basis=thickness_basis,
+            branch_angle_deg=branch_angle_deg,
+            location_class=location_class,
+            facility_type=facility_type,
+            seam_type=seam_type,
+        )
+        dm_res = temp_eng.evaluate_decision_matrix(run_data, branch_data)
 
     st.session_state.eng_kwargs = {
         "P_val": P_val,
@@ -166,9 +222,12 @@ def render_step2_recommendations(
         "hot_tap_d_pen_mm": hot_tap_d_pen_mm,
         "sleeve_pressure_containing": sleeve_pressure_containing,
         "d_hole_type": d_hole_type,
+        "run_data": run_data,
+        "branch_data": branch_data,
     }
 
     if dm_res["status"] == "FAIL":
+        st.caption(t("ux4.dm_fail_help", "Karar matrisi uygulanamıyor. Yukarıdaki girdileri düzeltip tekrar deneyin."))
         for error_text in dm_res["errors"]:
             st.error(f"❌ {error_text}")
         st.stop()
@@ -177,14 +236,17 @@ def render_step2_recommendations(
         for warn_text in [m.get("text", "") for m in dm_res.get("messages", []) if m.get("level") == "warning"]:
             st.warning(f"⚠️ {warn_text}")
         st.warning(
-            "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli "
-            "Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR."
+            t(
+                "recs.warn_pressure_insufficient",
+                "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli "
+                "Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR.",
+            )
         )
 
-    st.subheader("1. Karar Matrisi Analizi")
+    st.subheader(t("recs.h_dm_analysis", "1. Karar Matrisi Analizi"))
     
     # İnteraktif karar matrisi haritası
-    st.markdown("#### ASME B31.8 Table 831.4.2-1 Karar Matris Haritası")
+    st.markdown(t("recs.dm_map_heading", "#### ASME B31.8 Table 831.4.2-1 Karar Matris Haritası"))
     stress_ratio = dm_res["Stress_Ratio"]
     d_ratio = dm_res["d_ratio"]
     fig = create_decision_matrix_figure(
@@ -193,9 +255,49 @@ def render_step2_recommendations(
         op_type=op_type
     )
     st.plotly_chart(fig, use_container_width=True)
-    
+
+    # C5: yıldız işaretinin anlamı
+    first_type = dm_res["Recommendations"][0]["Type"] if dm_res.get("Recommendations") else ""
+    if first_type:
+        st.caption(t(
+            "ux2.star_caption",
+            "★ = mevcut tasarım noktanız; içinde bulunduğu bölge **{type}** önerir.",
+            type=first_type,
+        ))
+
+    # C6: sayıları sözel özete çevir (stres / d-D kategorileri, bölge, fitting ailesi)
+    _hsr = dm_res["Stress_Ratio"] * 100
+    _dr = dm_res["d_ratio"] * 100
+    if _hsr > 50:
+        s_cat = t("recs.cat_high", "Yüksek")
+    elif _hsr >= 20:
+        s_cat = t("recs.cat_medium", "Orta")
+    else:
+        s_cat = t("recs.cat_low", "Düşük")
+    if _dr > 50:
+        d_cat = t("ux2.d_cat_large", "Büyük")
+    elif _dr > 25:
+        d_cat = t("ux2.d_cat_medium", "Orta")
+    else:
+        d_cat = t("ux2.d_cat_small", "Küçük")
+    bucket = t("ux2.bucket", "{stress_cat} stres + {d_cat} çap", stress_cat=s_cat, d_cat=d_cat)
+    family = first_type or "-"
+    summary_body = t(
+        "ux2.summary_body",
+        "Stres oranı **{stress:.1%}** ({stress_cat}), d/D **{d_ratio:.1%}** ({d_cat}) → **{bucket}** bölgesi. Önerilen fitting ailesi: **{family}**.",
+        stress=dm_res["Stress_Ratio"], d_ratio=dm_res["d_ratio"],
+        stress_cat=s_cat, d_cat=d_cat, bucket=bucket, family=family,
+    )
+    if _hsr > 50 and _dr > 50:
+        next_action = t("ux2.next_action_pad", "→ Pad/manşon değerlendirin")
+    else:
+        next_action = t("ux2.next_action_fitting", "→ Fitting seçimine geçin")
+    st.info(
+        f"{t('ux2.summary_title', '🔍 Bu ne anlama geliyor?')}\n\n{summary_body}\n\n{next_action}"
+    )
+
     # Karar matrisi kuralları tablosu
-    with st.expander("📋 Karar Matrisi Kuralları (Tüm Bölgeler)", expanded=False):
+    with st.expander(t("recs.expander_rules", "📋 Karar Matrisi Kuralları (Tüm Bölgeler)"), expanded=False):
         rule_table = create_rule_explanation_table()
         st.dataframe(rule_table, use_container_width=True)
 
@@ -206,9 +308,16 @@ def render_step2_recommendations(
     )
 
     # ASME Kloz Referans Paneli
-    with st.expander("📜 ASME B31.8 Kloz Referansları", expanded=False):
-        st.markdown("#### Uygulanabilir ASME Klozları")
-        
+    with st.expander(t("recs.expander_clause_refs", "📜 ASME B31.8 Kloz Referansları"), expanded=False):
+        st.markdown(t("recs.clause_heading", "#### Uygulanabilir ASME Klozları"))
+
+        # C7: yöneten koşul bağlamı
+        st.caption(t(
+            "ux2.clause_governing",
+            "Bu klozlar, stres oranı %{stress:.0f} ve d/D %{d_ratio:.0f} ({op_type}) kombinasyonu için Table 831.4.2-1 tarafından atanır.",
+            stress=dm_res["Stress_Ratio"], d_ratio=dm_res["d_ratio"], op_type=op_type,
+        ))
+
         # Clause trace'ten klozları çıkar
         clause_trace = dm_res.get("ClauseTrace", [])
         clause_ids = extract_clause_ids(clause_trace)
@@ -225,16 +334,19 @@ def render_step2_recommendations(
                         f"**{clause_info['id']}** - {clause_info['title']}",
                         expanded=False
                     ):
-                        st.markdown(f"**Açıklama:**\n{clause_info['description']}")
+                        st.markdown(f"{t('recs.lbl_description', '**Açıklama:**\n')}{clause_info['description']}")
+                        clause_note = get_clause_note(clause_trace, clause_info["id"])
+                        if clause_note:
+                            st.markdown(t("ux2.clause_why", "Neden: {note}", note=clause_note))
                         
                         if clause_info['requirements']:
-                            st.markdown("**Gereklilikler:**")
+                            st.markdown(t("recs.lbl_requirements", "**Gereklilikler:**"))
                             for req in clause_info['requirements']:
                                 st.markdown(f"- {req}")
         else:
-            st.info("Bu analiz için belirli ASME kloz referansı bulunmamaktadır.")
+            st.info(t("recs.no_clause_ref", "Bu analiz için belirli ASME kloz referansı bulunmamaktadır."))
 
-    st.subheader("2. Karar Matrisi Önerileri")
+    st.subheader(t("recs.h_dm_recommendations", "2. Karar Matrisi Önerileri"))
 
     k1, k2, k3 = st.columns(3)
     hsr_val = dm_res["Stress_Ratio"] * 100
@@ -242,21 +354,21 @@ def render_step2_recommendations(
 
     # Stres kategorisi
     if hsr_val > 50:
-        stress_cat = "Yüksek"
+        stress_cat = t("recs.cat_high", "Yüksek")
         stress_icon = "🔴"
     elif hsr_val >= 20:
-        stress_cat = "Orta"
+        stress_cat = t("recs.cat_medium", "Orta")
         stress_icon = "🟡"
     else:
-        stress_cat = "Düşük"
+        stress_cat = t("recs.cat_low", "Düşük")
         stress_icon = "🟢"
 
     # Çap kategorisi
     if dr_val > 50:
-        diameter_cat = "Büyük"
+        diameter_cat = t("recs.cat_large", "Büyük")
         diam_icon = "🔴"
     else:
-        diameter_cat = "Küçük/Orta"
+        diameter_cat = t("recs.cat_small_medium", "Küçük/Orta")
         diam_icon = "🟢"
 
     k1.metric(
@@ -265,31 +377,32 @@ def render_step2_recommendations(
         delta=f"{stress_icon} {stress_cat}",
     )
     k2.metric(
-        label="Çap Oranı (d/D)",
+        label=t("recs.lbl_d_ratio", "Çap Oranı (d/D)"),
         value=f"%{dr_val:.1f}",
         delta=f"{diam_icon} {diameter_cat}",
     )
     k3.metric(
-        label="İşlem Tipi",
+        label=t("recs.lbl_op_type", "İşlem Tipi"),
         value=op_type,
     )
 
     if hsr_val > 50 and dr_val > 50:
-        st.warning("⚠️ **Kritik kombinasyon:** Yüksek stres + büyük çap → Full encirclement / split tee tercih edilmelidir.")
+        st.warning(t("recs.warn_critical_combo", "⚠️ **Kritik kombinasyon:** Yüksek stres + büyük çap → Full encirclement / split tee tercih edilmelidir."))
     elif hsr_val > 50:
-        st.info("ℹ️ **Yüksek stres durumu:** Güçlendirilmiş fitting (pad/weldolet) tercih edilmelidir.")
+        st.info(t("recs.info_high_stress", "ℹ️ **Yüksek stres durumu:** Güçlendirilmiş fitting (pad/weldolet) tercih edilmelidir."))
     elif hsr_val < 20:
-        st.success("✅ **Düşük stres:** Geniş seçenek aralığı (fabricated branch, tee, olet vb.)")
+        st.success(t("recs.success_low_stress", "✅ **Düşük stres:** Geniş seçenek aralığı (fabricated branch, tee, olet vb.)"))
 
     st.markdown("---")
-    st.subheader("3. Tavsiyeleri Dönemlendir")
+    st.subheader(t("recs.h_periodize", "3. Tavsiyeleri Dönemlendir"))
 
     # Fitting karşılaştırma tablosu
-    with st.expander("📊 Uygun Fitting Türlerinin Karşılaştırması", expanded=True):
+    with st.expander(t("recs.expander_comparison", "📊 Uygun Fitting Türlerinin Karşılaştırması"), expanded=True):
         comparison_table = create_fitting_comparison_table(dm_res["Recommendations"])
         st.dataframe(comparison_table, use_container_width=True)
+        st.caption(t("ux3.priority_caption", "Öncelik ve maliyet arttıkça genellikle dayanım ve tolerans artar; nihai seçim karar matrisini ve alan telafisini sağlamalıdır."))
         
-        st.markdown("#### Fitting Detayları")
+        st.markdown(t("recs.fitting_details_heading", "#### Fitting Detayları"))
         fitting_types = set(rec.get("Type") for rec in dm_res["Recommendations"])
         
         for fitting_type in sorted(fitting_types):
@@ -301,17 +414,29 @@ def render_step2_recommendations(
                 col1, col2 = st.columns(2)
                 
                 with col1:
-                    st.markdown("**Avantajları:**")
+                    st.markdown(t("recs.lbl_advantages", "**Avantajları:**"))
                     for adv in chars.get("advantages", []):
                         st.write(f"✅ {adv}")
                 
                 with col2:
-                    st.markdown("**Dezavantajları:**")
+                    st.markdown(t("recs.lbl_disadvantages", "**Dezavantajları:**"))
                     for dis in chars.get("disadvantages", []):
                         st.write(f"❌ {dis}")
 
     st.markdown("---")
-    st.subheader("4. Detaylı Teknik Öneriler")
+    st.subheader(t("recs.h_detailed_recs", "4. Detaylı Teknik Öneriler"))
+
+    # C8: önerilerin "neden"i + öncelik lejantı
+    st.info(t(
+        "ux2.why_recommendations",
+        "Neden bu öneriler? Stres %{stress:.0f} ({stress_cat}), d/D %{d_ratio:.0f} ({d_cat}), işlem tipi = {op_type} → Table 831.4.2-1 bölgesi.",
+        stress=dm_res["Stress_Ratio"], d_ratio=dm_res["d_ratio"],
+        stress_cat=s_cat, d_cat=d_cat, op_type=op_type,
+    ))
+    st.caption(t(
+        "ux2.priority_legend",
+        "Öncelik: Mandatory=zorunlu, Recommended=önerilen, Primary=birincil, Alternative=alternatif.",
+    ))
 
     for index, recommendation in enumerate(dm_res["Recommendations"], 1):
         render_recommendation_card(recommendation, index)

@@ -15,8 +15,19 @@ from engine import (
 
 
 class TestDecisionMatrixRules:
-    def test_all_9_rules_defined(self):
-        assert len(DECISION_MATRIX_RULES) == 9
+    def test_all_11_rules_defined(self):
+        # 9 stress x d cells, with the two >50% d/D cells split by Hot Tap vs
+        # New Construction -> 11 rules total.
+        assert len(DECISION_MATRIX_RULES) == 11
+
+    def test_all_9_stress_d_cells_resolve(self):
+        # Every stress band x d/D band combination resolves to a rule for
+        # New Construction (the Hot Tap / New Construction split only adds a
+        # parallel rule in the two >50% d/D cells; a match still exists).
+        for stress in (0.10, 0.30, 0.60):
+            for d_ratio in (0.10, 0.40, 0.60):
+                rule = _match_decision_matrix_rule(stress, d_ratio, "New Construction")
+                assert rule is not None, f"no rule for stress={stress} d={d_ratio}"
 
     def test_every_rule_has_recommendations(self):
         for idx, rule in enumerate(DECISION_MATRIX_RULES):
@@ -496,3 +507,134 @@ class TestPipelineExpertEngineConstructor:
             design_temp=20.0, fitting_smys=241.0,
         )
         assert abs(eng.P_MPa - 7.0) < 0.001
+
+
+class TestGoldenAreaNumbers:
+    """
+    Alan telafisi (A1/A2/A3/A4, A_req, A_avail, Missing) altın sayı doğrulaması.
+
+    Beklenen değerler motor çıktısından kopyalanmaz; dokümante formüller
+    (ASME B31.8 Para 831.4.1) test içinde bağımsız olarak aritmetikle yeniden
+    hesaplanır. Karşılaştırma 3 anlamlı basamak toleransıyla yapılır.
+    """
+
+    def test_golden_unreinforced_24x8(self):
+        # --- Fixture ---
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0,
+               "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 360.0,
+                  "Standard": "API 5L", "Grade": "X52", "NPS": "8"}
+        P, F, E, T, CA = 2.0, 0.72, 1.0, 1.0, 0.0
+
+        eng = PipelineExpertEngine(
+            P_val=P, P_unit="MPa", F=F, E=E, T=T, CA_mm=CA,
+            op_type="New Construction",
+            weld_legs={"inner": 5.0, "outer": 0.0},
+            pad_props={"has_pad": False},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="FABRICATED BRANCH (Takviyesiz)")
+
+        # --- Bağımsız elle hesap (Barlow + Para 831.4.1) ---
+        # t_req = (P × OD) / (2 × S × F × E × T)
+        t_h = P * run["OD_mm"] / (2.0 * run["SMYS_MPa"] * F * E * T)      # 2.35185...
+        t_b = P * branch["OD_mm"] / (2.0 * branch["SMYS_MPa"] * F * E * T)  # 0.84529...
+        wt_h_net = run["WT_mm"] - CA        # 14.3
+        wt_b_net = branch["WT_mm"] - CA     # 8.18
+        d_hole = branch["OD_mm"] - 2.0 * branch["WT_mm"]  # 202.74 (ID basis, 90° -> d_opening = d_hole)
+        d_opening = d_hole
+        A_req = d_hole * t_h               # 476.814...
+        L1 = 2.5 * wt_h_net                # 35.75
+        L2 = 2.5 * wt_b_net                # 20.45 (T_s = 0)
+        L_eff = min(L1, L2)                # 20.45
+        f_branch = min(1.0, branch["SMYS_MPa"] / run["SMYS_MPa"])  # 1.0
+        A1 = (wt_h_net - t_h) * d_opening  # 2422.368...
+        A2 = 2.0 * max(0.0, wt_b_net - t_b) * L_eff * f_branch   # 299.990...
+        A3 = 2.0 * (0.5 * 5.0 ** 2)        # 25.0
+        A4 = 0.0                           # ped yok
+        A_avail = A1 + A2 + A3 + A4        # 2747.357...
+        Missing = max(0.0, A_req - A_avail)  # 0.0
+
+        assert res["A_req"] == pytest.approx(A_req, rel=1e-6)
+        assert res["A1"] == pytest.approx(A1, rel=1e-6)
+        assert res["A2"] == pytest.approx(A2, rel=1e-6)
+        assert res["A3"] == pytest.approx(A3, rel=1e-6)
+        assert res["A4"] == pytest.approx(A4, rel=1e-6)
+        assert res["A_avail"] == pytest.approx(A_avail, rel=1e-6)
+        assert res["Missing"] == pytest.approx(Missing, rel=1e-6)
+        assert res["A4"] == 0.0
+        assert res["Missing"] == 0.0
+
+    def test_golden_reinforcing_pad_24x8(self):
+        # --- Fixture (RC pad) ---
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0,
+               "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 360.0,
+                  "Standard": "API 5L", "Grade": "X52", "NPS": "8"}
+        P, F, E, T, CA = 2.0, 0.72, 1.0, 1.0, 0.0
+        T_pad, D_pad = 10.0, 400.0
+
+        eng = PipelineExpertEngine(
+            P_val=P, P_unit="MPa", F=F, E=E, T=T, CA_mm=CA,
+            op_type="New Construction",
+            weld_legs={"inner": 5.0, "outer": 5.0},
+            pad_props={"has_pad": True, "T_pad": T_pad, "D_pad": D_pad},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+
+        # --- Bağımsız elle hesap ---
+        t_h = P * run["OD_mm"] / (2.0 * run["SMYS_MPa"] * F * E * T)
+        t_b = P * branch["OD_mm"] / (2.0 * branch["SMYS_MPa"] * F * E * T)
+        wt_h_net = run["WT_mm"] - CA
+        wt_b_net = branch["WT_mm"] - CA
+        d_hole = branch["OD_mm"] - 2.0 * branch["WT_mm"]
+        d_opening = d_hole
+        A_req = d_hole * t_h
+        L1 = 2.5 * wt_h_net                # 35.75
+        L2 = 2.5 * wt_b_net + T_pad        # 30.45
+        L_eff = min(L1, L2)                # 30.45
+        f_branch = min(1.0, branch["SMYS_MPa"] / run["SMYS_MPa"])  # 1.0
+        f_sleeve = min(1.0, 360.0 / run["SMYS_MPa"])               # 1.0
+        A1 = (wt_h_net - t_h) * d_opening  # 2422.368...
+        A2 = 2.0 * max(0.0, wt_b_net - t_b) * L_eff * f_branch   # 446.684...
+        A3 = 2.0 * (0.5 * 5.0 ** 2) + 2.0 * (0.5 * 5.0 ** 2)     # 50.0 (iç + dış kaynak)
+        # Pad efektif genişliği: W_p = min(D_pad/2, d_hole) - branch_OD/2
+        W_p = max(0.0, min(D_pad / 2.0, d_hole) - branch["OD_mm"] / 2.0)  # 90.45
+        A4 = 2.0 * W_p * T_pad * f_sleeve  # 1809.0
+        A_avail = A1 + A2 + A3 + A4        # 4728.051...
+        Missing = max(0.0, A_req - A_avail)  # 0.0
+
+        assert res["A_req"] == pytest.approx(A_req, rel=1e-6)
+        assert res["A1"] == pytest.approx(A1, rel=1e-6)
+        assert res["A2"] == pytest.approx(A2, rel=1e-6)
+        assert res["A3"] == pytest.approx(A3, rel=1e-6)
+        assert res["A4"] == pytest.approx(A4, rel=1e-6)
+        assert res["A_avail"] == pytest.approx(A_avail, rel=1e-6)
+        assert res["Missing"] == pytest.approx(Missing, rel=1e-6)
+        assert res["A4"] > 0.0
+
+
+class TestHotTapCarbonEquivalentFallback:
+    """Bilinmeyen boru grade'inde hot-tap CE fallback'i (0.38)."""
+
+    def test_unknown_pipe_grade_ce_fallback_is_0_38(self):
+        # engine.py:2106 — pipe_chem boşsa CE_IIW muhafazakâr 0.38 varsayılır.
+        eng = PipelineExpertEngine(
+            P_val=4.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=1.0,
+            op_type="Hot Tap",
+            weld_legs={"inner": 5.0, "outer": 5.0},
+            pad_props={"has_pad": False},
+            design_temp=20.0, fitting_smys=360.0,
+            hot_tap_flow_ms=2.0,
+        )
+        run = {"OD_mm": 508.0, "WT_mm": 15.88, "SMYS_MPa": 358.0,
+               "Standard": "UNKNOWN STD", "Grade": "UNKNOWN GRADE", "NPS": "20"}
+        branch = {"OD_mm": 323.9, "WT_mm": 9.53, "SMYS_MPa": 358.0,
+                  "Standard": "API 5L", "Grade": "X52", "NPS": "12"}
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+
+        assert res["hot_tap"] is not None
+        assert res["hot_tap"]["ce_iiw"] == 0.38
+        # 0.38 CE, (0.30, 0.40] bandında -> minimum ön ısıtma 100 °C (engine_math).
+        assert res["hot_tap"]["preheat_min_c"] == 100.0

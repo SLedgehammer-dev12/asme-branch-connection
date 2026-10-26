@@ -9,6 +9,8 @@ import numpy as np
 import plotly.graph_objects as go
 from typing import Dict, Any, Optional, List, Tuple
 
+from i18n import t
+
 
 def _generate_arc_points(
     r: float,
@@ -119,9 +121,9 @@ def create_cross_section_figure(
         x=x_header_left, y=y_header_left,
         fill="toself", fillcolor="rgba(148, 163, 184, 0.45)",
         line=dict(color="#475569", width=2.5),
-        name="Ana Boru Duvarı (Header Wall)",
+        name=t("diagram.header_wall", "Ana Boru Duvarı (Header Wall)"),
         hoverinfo="text",
-        hovertext=f"Ana Boru (Header): NPS OD = {run_od:.1f} mm, WT_net = {wt_h_net:.1f} mm"
+        hovertext=t("diagram.header_wall_hover", "Ana Boru (Header): NPS OD = {run_od:.1f} mm, WT_net = {wt_h_net:.1f} mm", run_od=run_od, wt_h_net=wt_h_net)
     ))
 
     # Sağ Header Duvarı
@@ -137,7 +139,7 @@ def create_cross_section_figure(
         line=dict(color="#475569", width=2.5),
         showlegend=False,
         hoverinfo="text",
-        hovertext=f"Ana Boru (Header): NPS OD = {run_od:.1f} mm, WT_net = {wt_h_net:.1f} mm"
+        hovertext=t("diagram.header_wall_hover", "Ana Boru (Header): NPS OD = {run_od:.1f} mm, WT_net = {wt_h_net:.1f} mm", run_od=run_od, wt_h_net=wt_h_net)
     ))
 
     # -------------------------------------------------------------
@@ -152,19 +154,19 @@ def create_cross_section_figure(
         if _is_welding_tee:
             h_body = max(r_b_out * 0.9, 20.0)
             r_base, r_top = r_b_out * 1.5, r_b_out
-            body_label = "Welding Tee Boynu (B16.9)"
+            body_label = t("diagram.body_welding_tee", "Welding Tee Boynu (B16.9)")
         elif _is_weldolet:
             h_body = max(r_b_out * 1.3, 30.0)
             r_base, r_top = r_b_out * 1.3, r_b_out * 0.9
-            body_label = "Weldolet Gövdesi (MSS SP-97)"
+            body_label = t("diagram.body_weldolet", "Weldolet Gövdesi (MSS SP-97)")
         elif _is_sockolet:
             h_body = max(r_b_out * 0.55, 14.0)
             r_base, r_top = r_b_out * 1.5, r_b_out * 1.05
-            body_label = "Sockolet Gövdesi (MSS SP-97)"
+            body_label = t("diagram.body_sockolet", "Sockolet Gövdesi (MSS SP-97)")
         else:
             h_body = max(r_b_out * 1.1, 24.0)
             r_base, r_top = r_b_out * 1.3, r_b_out * 0.95
-            body_label = "Olet Gövdesi (MSS SP-97)"
+            body_label = t("diagram.body_olet", "Olet Gövdesi (MSS SP-97)")
         _perp = (-sin_beta, cos_beta)
         _B = (0.0, 0.0)
         _T = (h_body * cos_beta, h_body * sin_beta)
@@ -179,7 +181,7 @@ def create_cross_section_figure(
             line=dict(color="#92400E", width=2),
             name=body_label,
             hoverinfo="text",
-            hovertext=f"{body_label}: 2D kesit profili (şematik; üretici boyutları ile doğrulanmalıdır)",
+            hovertext=t("diagram.body_hover", "{body_label}: 2D kesit profili (şematik; üretici boyutları ile doğrulanmalıdır)", body_label=body_label),
         ))
 
     # -------------------------------------------------------------
@@ -205,9 +207,9 @@ def create_cross_section_figure(
         y=[y_b_l_bot, y_b_l_top, y_b_li_top, y_b_li_bot, y_b_l_bot],
         fill="toself", fillcolor="rgba(148, 163, 184, 0.5)",
         line=dict(color="#475569", width=2.5),
-        name="Branşman Duvarı (Branch Wall)",
+        name=t("diagram.branch_wall", "Branşman Duvarı (Branch Wall)"),
         hoverinfo="text",
-        hovertext=f"Branşman: OD = {branch_od:.1f} mm, WT_net = {wt_b_net:.1f} mm (Açı = {beta_deg:.1f}°)"
+        hovertext=t("diagram.branch_wall_hover", "Branşman: OD = {branch_od:.1f} mm, WT_net = {wt_b_net:.1f} mm (Açı = {angle:.1f}°)", branch_od=branch_od, wt_b_net=wt_b_net, angle=beta_deg)
     ))
 
     # Sağ Branşman Duvarı
@@ -228,7 +230,7 @@ def create_cross_section_figure(
         line=dict(color="#475569", width=2.5),
         showlegend=False,
         hoverinfo="text",
-        hovertext=f"Branşman: OD = {branch_od:.1f} mm, WT_net = {wt_b_net:.1f} mm"
+        hovertext=t("diagram.branch_wall_hover_short", "Branşman: OD = {branch_od:.1f} mm, WT_net = {wt_b_net:.1f} mm", branch_od=branch_od, wt_b_net=wt_b_net)
     ))
 
     # -------------------------------------------------------------
@@ -246,9 +248,9 @@ def create_cross_section_figure(
             y=y_a1_l_out + y_a1_l_in[::-1] + [y_a1_l_out[0]],
             fill="toself", fillcolor="rgba(37, 99, 235, 0.75)",
             line=dict(color="#1D4ED8", width=1.5),
-            name=f"A1: Ana Hat Artı Alan ({analysis_res.get('A1', 0):.0f} mm²)",
+            name=t("diagram.a1_name", "A1: Ana Hat Artı Alan ({a1:.0f} mm²)", a1=analysis_res.get('A1', 0)),
             hoverinfo="text",
-            hovertext=f"A1 = {analysis_res.get('A1', 0):.1f} mm² (wt_net - t_req_h = {wt_h_net - t_h_req:.2f} mm)"
+            hovertext=t("diagram.a1_hover", "A1 = {a1:.1f} mm² (wt_net - t_req_h = {excess:.2f} mm)", a1=analysis_res.get('A1', 0), excess=wt_h_net - t_h_req)
         ))
         # Sağ A1
         x_a1_r, y_a1_r_out = _generate_arc_points(r_h_out, y_center_h, r_hole, d_hole, 25)
@@ -260,7 +262,7 @@ def create_cross_section_figure(
             line=dict(color="#1D4ED8", width=1.5),
             showlegend=False,
             hoverinfo="text",
-            hovertext=f"A1 = {analysis_res.get('A1', 0):.1f} mm²"
+            hovertext=t("diagram.a1_hover_short", "A1 = {a1:.1f} mm²", a1=analysis_res.get('A1', 0))
         ))
 
     # A2: Branşman Artı Alanı (Branch Excess Area - Yeşil)
@@ -277,9 +279,9 @@ def create_cross_section_figure(
             y=[y_b_li_bot, y_b_li_bot, y_a2_l_otop, y_a2_l_top, y_b_li_bot],
             fill="toself", fillcolor="rgba(22, 163, 74, 0.75)",
             line=dict(color="#15803D", width=1.5),
-            name=f"A2: Branşman Artı Alan ({analysis_res.get('A2', 0):.0f} mm²)",
+            name=t("diagram.a2_name", "A2: Branşman Artı Alan ({a2:.0f} mm²)", a2=analysis_res.get('A2', 0)),
             hoverinfo="text",
-            hovertext=f"A2 = {analysis_res.get('A2', 0):.1f} mm² (wt_net_b - t_req_b = {wt_b_net - t_b_req:.2f} mm)"
+            hovertext=t("diagram.a2_hover", "A2 = {a2:.1f} mm² (wt_net_b - t_req_b = {excess:.2f} mm)", a2=analysis_res.get('A2', 0), excess=wt_b_net - t_b_req)
         ))
         # Sağ A2
         x_a2_r_top = x_b_ri_bot + eff_h * cos_beta
@@ -294,7 +296,7 @@ def create_cross_section_figure(
             line=dict(color="#15803D", width=1.5),
             showlegend=False,
             hoverinfo="text",
-            hovertext=f"A2 = {analysis_res.get('A2', 0):.1f} mm²"
+            hovertext=t("diagram.a2_hover_short", "A2 = {a2:.1f} mm²", a2=analysis_res.get('A2', 0))
         ))
 
     # A4: Takviye Pedi / Manşon (Appendix F bölge) — Turuncu
@@ -304,17 +306,25 @@ def create_cross_section_figure(
         x_pad_l, y_pad_l_top = _generate_arc_points(r_pad_out, y_center_h, -d_pad/2.0, -r_b_out/sin_beta, 30)
         _, y_pad_l_bot = _generate_arc_points(r_h_out, y_center_h, -d_pad/2.0, -r_b_out/sin_beta, 30)
 
-        pad_label = "Manşon (Sleeve)" if (is_sleeve_f or is_saddle_f) else "Takviye Pedi"
-        pad_hover = (
-            f"A4 = {A4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, "
-            + (f"boy = {d_pad:.1f} mm)" if (is_sleeve_f or is_saddle_f) else f"D_pad = {d_pad:.1f} mm)")
-        )
+        pad_label = t("diagram.pad_label_sleeve", "Manşon (Sleeve)") if (is_sleeve_f or is_saddle_f) else t("diagram.pad_label_pad", "Takviye Pedi")
+        if is_sleeve_f or is_saddle_f:
+            pad_hover = t(
+                "diagram.a4_hover_sleeve",
+                "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, boy = {d_pad:.1f} mm)",
+                a4=A4, pad_label=pad_label, t_pad=t_pad, d_pad=d_pad,
+            )
+        else:
+            pad_hover = t(
+                "diagram.a4_hover_pad",
+                "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, D_pad = {d_pad:.1f} mm)",
+                a4=A4, pad_label=pad_label, t_pad=t_pad, d_pad=d_pad,
+            )
         fig.add_trace(go.Scatter(
             x=x_pad_l + x_pad_l[::-1] + [x_pad_l[0]],
             y=y_pad_l_top + y_pad_l_bot[::-1] + [y_pad_l_top[0]],
             fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
             line=dict(color="#C2410C", width=2),
-            name=f"A4: {pad_label} ({A4:.0f} mm²)",
+            name=t("diagram.a4_name", "A4: {pad_label} ({a4:.0f} mm²)", pad_label=pad_label, a4=A4),
             hoverinfo="text",
             hovertext=pad_hover
         ))
@@ -341,11 +351,11 @@ def create_cross_section_figure(
                 x=[wh_x], y=[wh_y],
                 mode="markers+text",
                 marker=dict(size=8, color="#0F172A", line=dict(color="#FDE047", width=2)),
-                text=["Weep Hole (Vent)"],
+                text=[t("diagram.weep_text", "Weep Hole (Vent)")],
                 textposition="top right",
-                name="Vent Deliği (Weep Hole)",
+                name=t("diagram.weep_name", "Vent Deliği (Weep Hole)"),
                 hoverinfo="text",
-                hovertext="Takviye Pedi Gaz Tahliye Deliği (Weep Hole - ASME B31.8 831.4.1(c))"
+                hovertext=t("diagram.weep_hover", "Takviye Pedi Gaz Tahliye Deliği (Weep Hole - ASME B31.8 831.4.1(c))")
             ))
 
         # Appendix F 2d manşon bölge şeridi (sleeve/split tee)
@@ -355,11 +365,11 @@ def create_cross_section_figure(
                 y=[y_center_h + r_h_out + t_pad + 8.0] * 2,
                 mode="lines+text",
                 line=dict(color="#0E7490", width=2, dash="dash"),
-                text=["", f"Manşon boyu L = {d_pad:.0f} mm (Appendix F: 2d)"],
+                text=["", t("diagram.appendix_f_len_text", "Manşon boyu L = {d_pad:.0f} mm (Appendix F: 2d)", d_pad=d_pad)],
                 textposition="top center",
-                name="Appendix F Manşon Bölgesi (2d)",
+                name=t("diagram.appendix_f_zone", "Appendix F Manşon Bölgesi (2d)"),
                 hoverinfo="text",
-                hovertext=f"Appendix F manşon bölgesi: L = {d_pad:.0f} mm (2 × d_hole = {2 * d_hole:.0f} mm)"
+                hovertext=t("diagram.appendix_f_hover", "Appendix F manşon bölgesi: L = {d_pad:.0f} mm (2 × d_hole = {d2:.0f} mm)", d_pad=d_pad, d2=2 * d_hole)
             ))
 
     # A3: Kaynak Dikişleri (Fillet Welds - Mor) — üçgen fillet profili
@@ -370,10 +380,12 @@ def create_cross_section_figure(
         y=[w_base_y, w_base_y, w_base_y + w_inner],
         fill="toself", fillcolor="rgba(147, 51, 234, 0.85)",
         line=dict(color="#7E22CE", width=1.5),
-        name=f"A3: Kaynak Dikişi ({analysis_res.get('A3', 0):.0f} mm²)",
+        name=t("diagram.a3_name", "A3: Kaynak Dikişi ({a3:.0f} mm²)", a3=analysis_res.get('A3', 0)),
         hoverinfo="text",
-        hovertext=f"A3 Kaynak Alanı = {analysis_res.get('A3', 0):.1f} mm² (Bacak = {w_inner:.1f} mm)"
-        + (f" | Min W1 = {min_welds.get('W1_min', 0):.1f} mm (Fig. I-1.1-1)" if min_welds.get("W1_min") else "")
+        hovertext=(
+            t("diagram.a3_hover", "A3 Kaynak Alanı = {a3:.1f} mm² (Bacak = {w_inner:.1f} mm)", a3=analysis_res.get('A3', 0), w_inner=w_inner)
+            + (t("diagram.a3_hover_minw", " | Min W1 = {w1:.1f} mm (Fig. I-1.1-1)", w1=min_welds.get('W1_min', 0)) if min_welds.get("W1_min") else "")
+        )
     ))
     # Sağ İç Kaynak
     w_base_yr = y_b_r_bot + (t_pad if has_pad else 0.0)
@@ -384,7 +396,7 @@ def create_cross_section_figure(
         line=dict(color="#7E22CE", width=1.5),
         showlegend=False,
         hoverinfo="text",
-        hovertext=f"A3 Kaynak Alanı = {analysis_res.get('A3', 0):.1f} mm²"
+        hovertext=t("diagram.a3_hover_short", "A3 Kaynak Alanı = {a3:.1f} mm²", a3=analysis_res.get('A3', 0))
     ))
 
     # Dış Pad Kaynağı (Varsa) — üçgen fillet
@@ -399,7 +411,7 @@ def create_cross_section_figure(
             line=dict(color="#7E22CE", width=1.5),
             showlegend=False,
             hoverinfo="text",
-            hovertext=f"Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)"
+            hovertext=t("diagram.pad_outer_weld_hover", "Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)", w_outer=w_outer)
         ))
         # Sağ Pad Dış Kaynak
         x_pw_r = d_pad / 2.0
@@ -411,7 +423,7 @@ def create_cross_section_figure(
             line=dict(color="#7E22CE", width=1.5),
             showlegend=False,
             hoverinfo="text",
-            hovertext=f"Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)"
+            hovertext=t("diagram.pad_outer_weld_hover", "Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)", w_outer=w_outer)
         ))
 
     # -------------------------------------------------------------
@@ -434,14 +446,14 @@ def create_cross_section_figure(
     _x_wt = -0.75 * r_h_out
     _y_top_h = y_center_h + math.sqrt(max(0.0, r_h_out**2 - _x_wt**2))
     _dim_line(_x_wt, _y_top_h - wt_h_net, _x_wt, _y_top_h,
-              f"WT_h = {wt_h_net:.2f} mm", "#1D4ED8")
+              t("diagram.dim_wt_h", "WT_h = {wt:.2f} mm", wt=wt_h_net), "#1D4ED8")
 
     # Branşman et kalınlığı (WT_b) — eksene dik ölçü oku (branşman kökü)
     _perp_b = (-sin_beta, cos_beta)
     _p_in = (x_b_li_bot, y_b_li_bot)
     _p_out = (_p_in[0] + wt_b_net * _perp_b[0], _p_in[1] + wt_b_net * _perp_b[1])
     _dim_line(_p_in[0], _p_in[1], _p_out[0], _p_out[1],
-              f"WT_b = {wt_b_net:.2f} mm", "#15803D")
+              t("diagram.dim_wt_b", "WT_b = {wt:.2f} mm", wt=wt_b_net), "#15803D")
 
     # Pad / manşon kalınlığı (T_p) — düşey ölçü oku
     if has_pad and t_pad > 0:
@@ -449,7 +461,7 @@ def create_cross_section_figure(
         _y_base = y_center_h + math.sqrt(max(0.0, r_h_out**2 - _x_tp**2))
         _y_top = y_center_h + math.sqrt(max(0.0, (r_h_out + t_pad)**2 - _x_tp**2))
         _dim_line(_x_tp, _y_base, _x_tp, _y_top,
-                  f"T_p = {t_pad:.2f} mm", "#C2410C")
+                  t("diagram.dim_t_p", "T_p = {t_pad:.2f} mm", t_pad=t_pad), "#C2410C")
 
     # Eksen Çizgisi (Centerline - Kırmızı Çizgili)
     fig.add_trace(go.Scatter(
@@ -457,14 +469,14 @@ def create_cross_section_figure(
         y=[y_center_h + r_h_in * 0.5, y_center_h + r_h_out + branch_height * 1.1 * sin_beta],
         mode="lines",
         line=dict(color="#EF4444", width=1.5, dash="dashdot"),
-        name="Branşman Eksen Çizgisi (Centerline)",
+        name=t("diagram.centerline_name", "Branşman Eksen Çizgisi (Centerline)"),
         hoverinfo="text",
-        hovertext=f"Branşman Eksen Açısı = {beta_deg:.1f}°"
+        hovertext=t("diagram.centerline_hover", "Branşman Eksen Açısı = {angle:.1f}°", angle=beta_deg)
     ))
 
     # d_hole Ölçü Çizgisi (ID/OD tabanı etiketli)
     y_dim_d = y_center_h + r_h_out + 10.0
-    d_label = f"d = {d_hole:.1f} mm" + (f" ({d_hole_basis})" if d_hole_basis else "")
+    d_label = t("diagram.d_hole_label", "d = {d:.1f} mm", d=d_hole) + (f" ({d_hole_basis})" if d_hole_basis else "")
     fig.add_trace(go.Scatter(
         x=[-r_hole, r_hole],
         y=[y_dim_d, y_dim_d],
@@ -473,9 +485,9 @@ def create_cross_section_figure(
         marker=dict(symbol="arrow-bar-up", size=8),
         text=[d_label, ""],
         textposition="top center",
-        name="d (Delik Çapı)",
+        name=t("diagram.d_hole_name", "d (Delik Çapı)"),
         hoverinfo="text",
-        hovertext=f"ASME B31.8 Para 831.4.1(c) Delik Çapı: {d_label}"
+        hovertext=t("diagram.d_hole_hover", "ASME B31.8 Para 831.4.1(c) Delik Çapı: {d_label}", d_label=d_label)
     ))
 
     # L_eff Yükseklik Sınırı Çizgisi
@@ -485,27 +497,33 @@ def create_cross_section_figure(
         y=[y_leff, y_leff],
         mode="lines",
         line=dict(color="#10B981", width=1.2, dash="dot"),
-        name=f"L_eff Sınırı ({L_eff:.1f} mm)",
+        name=t("diagram.l_eff_name", "L_eff Sınırı ({l_eff:.1f} mm)", l_eff=L_eff),
         hoverinfo="text",
-        hovertext=f"Etkili Bölge Yükseklik Sınırı: L_eff = {L_eff:.1f} mm"
+        hovertext=t("diagram.l_eff_hover", "Etkili Bölge Yükseklik Sınırı: L_eff = {l_eff:.1f} mm", l_eff=L_eff)
     ))
 
     # -------------------------------------------------------------
     # 5. DÜZEN VE CAD TEMASI
     # -------------------------------------------------------------
+    _title_2d = t(
+        "diagram.title_2d",
+        "<b>2D CAD Kesit ve Alan Telafisi Diyagramı</b> "
+        "(ASME B31.8-2025 Appendix F / Fig. I-1.1-1) — Açı: {angle:.1f}°",
+        angle=beta_deg,
+    )
+    if fitting_type:
+        _title_2d += f" | {fitting_type}"
+    if op_type == "Hot Tap" and is_sleeve_f:
+        _title_2d += " | 831.4.2(j)"
+    if is_exempt:
+        _title_2d += t("diagram.title_exempt", " | Muaf 831.4.2")
     fig.update_layout(
         title=dict(
-            text=(
-                f"<b>2D CAD Kesit ve Alan Telafisi Diyagramı</b> "
-                f"(ASME B31.8-2025 Appendix F / Fig. I-1.1-1) — Açı: {beta_deg:.1f}°"
-                + (f" | {fitting_type}" if fitting_type else "")
-                + (" | 831.4.2(j)" if (op_type == "Hot Tap" and is_sleeve_f) else "")
-                + (" | Muaf 831.4.2" if is_exempt else "")
-            ),
+            text=_title_2d,
             font=dict(size=15, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
         ),
         xaxis=dict(
-            title="Genişlik (mm)",
+            title=t("diagram.axis_width", "Genişlik (mm)"),
             scaleanchor="y",
             scaleratio=1,
             showgrid=True,
@@ -514,7 +532,7 @@ def create_cross_section_figure(
             zerolinecolor="#94A3B8"
         ),
         yaxis=dict(
-            title="Yükseklik (mm)",
+            title=t("diagram.axis_height", "Yükseklik (mm)"),
             showgrid=True,
             gridcolor="#E2E8F0",
             zeroline=True,

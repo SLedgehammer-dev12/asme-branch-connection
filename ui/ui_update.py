@@ -7,6 +7,8 @@ Sidebar güncelleme kontrolü bölümü.
 - Hata ve "güncel" durumunda sessiz (kullanıcıyı rahatsız etmez).
 """
 
+import logging
+
 import streamlit as st
 
 import update_checker
@@ -56,10 +58,9 @@ def render_update_section() -> None:
         elif _status == "up_to_date":
             st.toast("En son sürümü kullanıyorsunuz.", icon="✅")
         else:
-            st.toast(
-                f"Güncelleme kontrolü yapılamadı: {(result or {}).get('error', 'bilinmeyen hata')}",
-                icon="⚠️",
-            )
+            _err = (result or {}).get("error")
+            logging.getLogger(__name__).info("Güncelleme kontrolü başarısız: %s", _err)
+            st.toast("Güncelleme bilgisi alınamadı.", icon="⚠️")
     elif result is None and enabled:
         # Açılışta sessiz, oturum başına bir kez
         _run_check(force=False)

@@ -7,6 +7,7 @@ op_type, design_temp. Böylece raporlama katmanı hesaplama motoruna bağımlı 
 """
 
 from datetime import datetime
+from html import escape
 from typing import Any, Dict
 
 from cad_svg import schematic_geometry, to_svg
@@ -68,13 +69,13 @@ def build_html_report(
             </td>
             <td class="doc-title" style="width: 50%;">MÜHENDİSLİK HESAP RAPORU<br><small style="font-size:12px; font-weight:normal;">ASME B31.8 Branşman Bağlantı ve Alan Telafisi Tasarımı</small></td>
             <td style="width: 30%;">
-                <b>Doküman No:</b> {doc_no}<br>
-                <b>Revizyon:</b> {revision}<br>
+                <b>Doküman No:</b> {escape(str(doc_no))}<br>
+                <b>Revizyon:</b> {escape(str(revision))}<br>
                 <b>Tarih:</b> {date_str[:10]}
             </td>
         </tr>
         <tr>
-            <td colspan="2"><b>Proje:</b> {project_name} | <b>İşlem Tipi:</b> {ctx.op_type}</td>
+            <td colspan="2"><b>Proje:</b> {escape(str(project_name))} | <b>İşlem Tipi:</b> {escape(str(ctx.op_type))}</td>
         </tr>
     </table>
     """
@@ -83,16 +84,16 @@ def build_html_report(
     <h2>1. Tasarım Temeli ve Hat Parametreleri</h2>
     <table>
         <tr><th>Parametre</th><th>Ana Hat (Header)</th><th>Branşman (Branch)</th><th>Standart / Kural</th></tr>
-        <tr><td>Boru Çapı (NPS)</td><td>{run.get('NPS','-')}</td><td>{branch.get('NPS','-')}</td><td>ASME B36.10M</td></tr>
+        <tr><td>Boru Çapı (NPS)</td><td>{escape(str(run.get('NPS','-')))}</td><td>{escape(str(branch.get('NPS','-')))}</td><td>ASME B36.10M</td></tr>
         <tr><td>Dış Çap (OD)</td><td>{run.get('OD_mm',0):.1f} mm</td><td>{branch.get('OD_mm',0):.1f} mm</td><td>—</td></tr>
         <tr><td>Nominal Et Kalınlığı (WT)</td><td>{run.get('WT_mm',0):.2f} mm</td><td>{branch.get('WT_mm',0):.2f} mm</td><td>—</td></tr>
-        <tr><td>Net Analiz Kalınlığı (WT_net)</td><td>{res.get('wt_h_net',0):.2f} mm</td><td>{res.get('wt_b_net',0):.2f} mm</td><td>{res.get('thickness_basis','nominal').capitalize()} baz ({res.get('mill_tol_percent',12.5)}% tol)</td></tr>
-        <tr><td>Malzeme Standardı & Grade</td><td>{run.get('Standard','')} {run.get('Grade','')}</td><td>{branch.get('Standard','')} {branch.get('Grade','')}</td><td>API 5L / ASTM</td></tr>
+        <tr><td>Net Analiz Kalınlığı (WT_net)</td><td>{res.get('wt_h_net',0):.2f} mm</td><td>{res.get('wt_b_net',0):.2f} mm</td><td>{escape(str(res.get('thickness_basis','nominal'))).capitalize()} baz ({res.get('mill_tol_percent',12.5)}% tol)</td></tr>
+        <tr><td>Malzeme Standardı & Grade</td><td>{escape(str(run.get('Standard',''))) } {escape(str(run.get('Grade','')))}</td><td>{escape(str(branch.get('Standard',''))) } {escape(str(branch.get('Grade','')))}</td><td>API 5L / ASTM</td></tr>
         <tr><td>Akma Mukavemeti (SMYS)</td><td>{run.get('SMYS_MPa',0)} MPa</td><td>{branch.get('SMYS_MPa',0)} MPa</td><td>Min. Akma Dayanımı</td></tr>
         <tr><td>Tasarım Basıncı (P)</td><td colspan="2">{ctx.P_MPa:.3f} MPa ({ctx.P_MPa*10.0:.2f} bar / {ctx.P_MPa/0.00689476:.1f} psi)</td><td>İşletme MAOP</td></tr>
         <tr><td>Tasarım Sıcaklığı (T_des)</td><td colspan="2">{ctx.design_temp} °C</td><td>MDMT & İşletme Temp</td></tr>
         <tr><td>Tasarım Faktörü (F)</td><td colspan="2">{ctx.F}</td><td>ASME B31.8 Table 841.1.6-1 / 841.1.9</td></tr>
-        <tr><td>Dikiş / İmalat Tipi</td><td>{res.get('seam_type_h', 'Seamless')}</td><td>{res.get('seam_type_b', 'Seamless')}</td><td>İmalat Tipi</td></tr>
+        <tr><td>Dikiş / İmalat Tipi</td><td>{escape(str(res.get('seam_type_h', 'Seamless')))}</td><td>{escape(str(res.get('seam_type_b', 'Seamless')))}</td><td>İmalat Tipi</td></tr>
         <tr><td>Dikiş Faktörü (E)</td><td>{res.get('E_h', ctx.E):.2f}</td><td>{res.get('E_b', ctx.E):.2f}</td><td>ASME B31.8 Table 841.1.7-1</td></tr>
         <tr><td>Sıcaklık Faktörü (T)</td><td colspan="2">{ctx.T:.3f}</td><td>ASME B31.8 Table 841.1.8-1</td></tr>
         <tr><td>Korozyon Payı (CA)</td><td colspan="2">{ctx.CA_mm} mm</td><td>Tasarım korozyon ek payı</td></tr>
@@ -284,9 +285,9 @@ def build_html_report(
     sign_html = f"""
     <table class="sign-table">
         <tr>
-            <td style="width:33%;"><b>Hazırlayan:</b><br>{prepared_by}<br><br>İmza: _______________</td>
-            <td style="width:33%;"><b>Kontrol Eden:</b><br>{checked_by}<br><br>İmza: _______________</td>
-            <td style="width:33%;"><b>Onaylayan:</b><br>{approved_by}<br><br>İmza: _______________</td>
+            <td style="width:33%;"><b>Hazırlayan:</b><br>{escape(str(prepared_by))}<br><br>İmza: _______________</td>
+            <td style="width:33%;"><b>Kontrol Eden:</b><br>{escape(str(checked_by))}<br><br>İmza: _______________</td>
+            <td style="width:33%;"><b>Onaylayan:</b><br>{escape(str(approved_by))}<br><br>İmza: _______________</td>
         </tr>
     </table>
     """
@@ -296,7 +297,7 @@ def build_html_report(
     <html>
     <head>
         <meta charset="utf-8">
-        <title>{project_name} - ASME B31.8 Raporu</title>
+        <title>{escape(str(project_name))} - ASME B31.8 Raporu</title>
         {css}
     </head>
     <body>

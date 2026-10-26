@@ -117,6 +117,22 @@ class TestSmysOverrideUiWiring:
         source = inspect.getsource(ui_inputs.render_pipe_inputs)
         return ast.parse(source)
 
+    @staticmethod
+    def _label_mentions_smys(arg):
+        """Resolve a number_input label arg and report whether it references SMYS.
+
+        Accepts a plain string Constant or a t(key, default) call whose key
+        (arg 0) or default (arg 1) mentions SMYS, case-insensitive.
+        """
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            return "smys" in arg.value.lower()
+        if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "t":
+            for sub in arg.args[:2]:  # key, default
+                if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                    if "smys" in sub.value.lower():
+                        return True
+        return False
+
     def test_smys_number_input_feeds_run_data(self):
         tree = self._parse_render_pipe_inputs()
 
@@ -125,10 +141,8 @@ class TestSmysOverrideUiWiring:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 if node.func.attr == "number_input" and node.args:
-                    first_arg = node.args[0]
-                    if isinstance(first_arg, ast.Constant) and isinstance(first_arg.value, str):
-                        if "SMYS" in first_arg.value:
-                            smys_calls.append(node)
+                    if self._label_mentions_smys(node.args[0]):
+                        smys_calls.append(node)
         assert len(smys_calls) >= 2, "Expected at least 2 SMYS number_input calls (run + branch)"
 
     def test_run_data_smys_maps_from_r_smys_variable(self):

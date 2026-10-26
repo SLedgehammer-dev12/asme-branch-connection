@@ -40,3 +40,7 @@ Thumbs.db
 
 # Lisanslı standart dokümanları (telif hakkı nedeniyle commit edilmez)
 ASME B31.8*.pdf
+
+# Ponytail state
+.ponytail*
+

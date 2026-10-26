@@ -5,6 +5,7 @@ ASME B31.8 Pipeline Designer - Streamlit Arayüzü (2D/3D CAD & Multiplatform Re
 import json
 import logging
 from datetime import datetime
+from html import escape
 import streamlit as st
 
 from version import APP_TITLE, APP_NAME, __version_label__, STANDARD_LABEL
@@ -16,6 +17,7 @@ if not logging.getLogger().handlers:
 from ui.ui_inputs import render_pipe_inputs, render_sidebar_settings, render_technical_inputs
 from ui.ui_recommendations import render_step1_recommendations, render_step2_recommendations
 from ui.ui_analysis import render_fitting_analysis, render_analysis_results
+from ui.ui_utils import validate_saved_inputs
 from ui.ui_update import render_update_section
 from ui.theme import apply_theme, render_theme_selector
 from logs.logbook_manager import LogbookManager
@@ -49,6 +51,21 @@ st.set_page_config(
 
 st.title(APP_TITLE)
 st.markdown(t("app.standard_line"))
+
+with st.expander(t("ux5.howto_title", "ℹ️ 3 adımda kullanım ve terimler"), expanded=False):
+    st.markdown(t("ux5.howto_body", """**3 adımda kullanım**
+1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.
+2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.
+3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.
+
+**Terimler**
+- **A_req / A_avail:** Gerekli / mevcut takviye alanı.
+- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).
+- **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).
+- **L_eff:** Etkin takviye zonu uzunluğu.
+- **SIF:** Gerilme yoğunlaşma faktörü.
+- **MAOP:** İzin verilen maksimum işletme basıncı.
+- **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı."""))
 
 # Tema (config + merkezî CSS) — içerikten önce uygulanır
 apply_theme()
@@ -113,8 +130,12 @@ with st.sidebar:
     if uploaded_file is not None and st.button("Girdileri Yükle"):
         try:
             data = json.load(uploaded_file)
-            st.session_state.saved_inputs = data
-            st.success("Girdiler yüklendi! Sayfayı yenileyin.")
+            sanitized, errors = validate_saved_inputs(data)
+            if errors:
+                st.error(" ".join(errors))
+            else:
+                st.session_state.saved_inputs = sanitized
+                st.success("Girdiler yüklendi! Sayfayı yenileyin.")
         except json.JSONDecodeError:
             st.error("Geçersiz JSON dosyası.")
 
@@ -156,15 +177,22 @@ with st.sidebar:
     st.metric("Başarı Oranı", f"{summary['success_rate']:.1f}%")
 
     if summary["total_runs"] > 0:
-        with st.expander(f"Son 5 Çalışma ({summary['total_runs']} toplam)", expanded=False):
+        _status_labels = {
+            "OK": t("ux4.status_ok", "Uygun"),
+            "WARNING": t("ux4.status_warning", "Uyarılı"),
+            "FAIL": t("ux4.status_fail", "Uygun Değil"),
+        }
+        with st.expander(t("ux4.log_title", "Son 5 Çalışma ({total} toplam)", total=summary["total_runs"]), expanded=False):
             for entry in summary["recent_runs"]:
-                with st.expander(f"📅 {entry['timestamp'][:10]} - {entry['status']}"):
-                    st.write(f"**Basınç:** {entry['pressure']} {entry.get('pressure_unit', P_unit)}")
-                    st.write(f"**Tasarım Temp:** {entry['design_temp']}°C")
-                    st.write(f"**Durum:** {entry['status']}")
+                _raw_status = str(entry['status'])
+                _status_label = _status_labels.get(_raw_status, escape(_raw_status))
+                with st.expander(f"📅 {entry['timestamp'][:10]} - {_status_label}"):
+                    st.write(f"**{t('ux4.log_pressure', 'Basınç')}:** {escape(str(entry['pressure']))} {escape(str(entry.get('pressure_unit', P_unit)))}")
+                    st.write(f"**{t('ux4.log_temp', 'Tasarım Sıcaklığı')}:** {escape(str(entry['design_temp']))}°C")
+                    st.write(f"**{t('ux4.log_status', 'Durum')}:** {_status_label}")
                     if entry.get("analysis_result"):
-                        st.write(f"**Öneriler:** {len(entry['analysis_result'].get('Recommendations', []))} adet")
-                    if st.button("Bu girdileri yükle", key=f"load_entry_{entry['timestamp']}"):
+                        st.write(f"**{t('ux4.log_recs', 'Öneriler')}:** {len(entry['analysis_result'].get('Recommendations', []))}")
+                    if st.button(t("ux4.log_load", "Bu çalışmanın girdilerini forma yükle"), key=f"load_entry_{entry['timestamp']}", help=t("ux4.log_load_help", "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.")):
                         st.session_state.saved_inputs = {
                             "design_temp": entry.get("design_temp"),
                             "op_type": entry.get("analysis_result", {}).get("op_type", op_type),
@@ -246,16 +274,14 @@ with st.sidebar:
     # Güncelleme kontrolü (açılışta sessiz kontrol, opt-out)
     render_update_section()
 
-_on_results_step = (
-    st.session_state.get("step") == 3 and st.session_state.get("analysis_results") is not None
-)
-if _on_results_step:
-    # 3. adım: temiz sonuç/rapor ekranı — girdi formu gizlenir
-    run_data = st.session_state.run_data
-    branch_data = st.session_state.branch_data
-    d_hole_type = st.session_state.get("d_hole_type", "ID")
-else:
+# 1. adım: boru formu gösterilir. 2./3. adım: session state geometrisi kullanılır (G-1).
+if st.session_state.get("step", 1) == 1:
     run_data, branch_data, d_hole_type = render_pipe_inputs()
+else:
+    d_hole_type = st.session_state.get("d_hole_type", "ID")
+    if not run_data or not branch_data:
+        # logbook geri yükleme / deep link: geometri yoksa formu göster (çökme önlemi)
+        run_data, branch_data, d_hole_type = render_pipe_inputs()
 
 st.markdown("---")
 
@@ -292,6 +318,7 @@ def run_application():
     # Step 1: Input & Initial Recommendations
     if st.session_state.step == 1:
         st.header(t("app.step1_header"))
+        st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
         render_step1_recommendations(
             P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
             op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
@@ -304,6 +331,7 @@ def run_application():
     # Step 2: Core Analysis & Results Display
     elif st.session_state.step == 2:
         st.header(t("app.step2_header"))
+        st.caption(t("ux1.step2_caption", "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın."))
 
         # 1. Core Calculation Execution
         dm_res = render_step2_recommendations(
@@ -347,6 +375,7 @@ def run_application():
             )
         else:
             st.warning(t("app.analysis_missing"))
+            st.caption(t("ux4.missing_next", "Adım 2'ye dönüp fitting seçimini tamamlayın; ardından sonuçlar burada görünür."))
 
         st.markdown("---")
         c_edit, c_reset = st.columns(2)

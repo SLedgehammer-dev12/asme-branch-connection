@@ -1,4 +1,4 @@
-# ASME B31.8 Pipeline Designer V3.6.0
+# ASME B31.8 Pipeline Designer V3.8.0
 
 ASME B31.8-2025 standardına göre branch connection tasarımı, alan telafisi (Area Replacement) ve fitting seçimi için expert-assist aracı.
 
@@ -16,6 +16,11 @@ ASME B31.8-2025 standardına göre branch connection tasarımı, alan telafisi (
 - **Güncelleme kontrolü**: Açılışta sessiz GitHub Releases sorgusu (opt-out) + yeni sürüm bildirimi ve platforma uygun indirme linki
 - **Logbook**: Çalışma geçmişi kaydetme/yükleme
 - **Progress göstergesi**: 3 adımlı ilerleme takibi
+- **TR/EN arayüz**: Girdiler, öneriler, karar matrisi ve diyagram etiketleri iki dilli (`locales/*.json`)
+- **Birim tutarlılığı**: Imperial modda giriş ve sonuçlar in/psi/°F; motor daima mm/MPa ile hesaplar
+- **Performans**: 2D/3D figürler, HTML rapor ve fitting boyut önerisi cache'li; analiz sırasında spinner
+- **Güvenlik**: HTML rapor escaping, dosya adı sanitizasyonu, HTTPS link allowlist, JSON girdi doğrulaması
+- **Normatif uyum**: ASME B31.8-2025 Table 841.3.2-1 hidrotest, Table E-1 SIF, Table 831.4.2-1 kloz zincirleri
 
 ## Kurulum
 
@@ -56,7 +61,7 @@ report_pdf.py          → PDF hesap föyü üreticisi (ReportLab)
 fitting_database.py    → NPS/OD, schedule, malzeme, fitting boyut verileri
 ui/                    → Streamlit UI bileşenleri
 data/                  → JSON veri dosyaları (NPS, schedule, malzeme katalogları)
-tests/                 → Pytest testleri (388 test)
+tests/                 → Pytest testleri (614 test)
 reporting/             → Raporlama katmanı (HTML + PDF üreticileri)
 i18n.py                → Türkçe/İngilizce dil desteği (locales/*.json)
 cad_svg.py             → Bağımlılıksız 2D kesit şeması (SVG + PDF vektör)
@@ -67,6 +72,7 @@ docs/                  → Geliştirme dökümanları
 
 ## Sürüm Geçmişi
 
+- **Geliştirme dalı** (2026-10-23): Normatif düzeltmeler (hidrotest 1.25/1.50, SIF d/D çarpanı kaldırıldı, DM kloz zincirleri), Step 1/2/3 state sınırı, figür/rapor cache, TR/EN i18n, imperial girişler, güvenlik sertleştirmesi, NaN/zero guard'ları, test sertleştirmesi (614 test)
 - **v3.8.0** (2026-09-22): Mimari — HTML/PDF raporlama katmanı `reporting/` paketine taşındı (engine bağımsız), Türkçe/İngilizce i18n (`locales/*.json` + sidebar dil seçici)
 - **v3.7.0** (2026-09-22): Tema seçici (Açık/Koyu/Sistem + vurgu rengi), Fig. I-1.1-3 Note 1 uyarınca tam kuşatma A1=0, Para 831.4.1(l) 85° kuralı, MSS SP-97 d/D>0.5 muafiyet düşürme, gerçek birim sistemi (imperial) entegrasyonu, step-3 sonuç ekranı, tekil rapor metadata kartı, 2D fitting profili + ölçü okları, raporlara SVG/vektör kesit gömme
 - **v3.6.1** (2026-09-22): Güncelleme kontrolü (GitHub Releases, sürüm tek kaynağı `version.py`, opt-out), `L_eff = min(L₁,L₂)` alan zonu düzeltmesi, A1/A2/A3/A4 sayısal hesap detayları (UI + HTML + PDF), PDF Türkçe font desteği

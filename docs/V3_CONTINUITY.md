@@ -33,9 +33,9 @@ Yeni bir sessionda asagidaki sirayla ilerle:
 
 ## Current Status
 
-Tarih: 2026-09-22
+Tarih: 2026-10-23
 
-Aktif surum: **V3.6.0** (334 otomatik test). Iki asamali akis korunuyor:
+Aktif surum: **V3.8.0** (614 otomatik test). Iki asamali akis korunuyor:
 
 - Asama 1: Decision matrix / recommendation
 - Asama 2: Area replacement / reinforcement analysis + sonuc gosterimi
@@ -52,38 +52,130 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
-Son tamamlanan is paketi:
+20 UX iyilestirme dongusu (2026-10-23) — yeni ozellik yok, sadece anlasilirlik:
 
-1. Kritik eksiklik giderme:
-   - `st.session_state.analysis_results` state tanimi eklendi
-   - `render_analysis_results()` fonksiyonu yazildi (Alan telafisi sonuc gosterimi)
-   - HTML rapor indirme butonu UI'a baglandi
-   - Fitting secimi vs karar matrisi uyumluluk kontrolu eklendi
-   - `selected_fitting` session state'e kaydediliyor
-2. UI akis iyilestirmeleri:
-   - Progress bar + adim gostergesi eklendi
-   - Sidebar logbook collapsible hale getirildi
-   - "Parametrelere Don" butonu eklendi
-   - Sonuc hesaplandiginda fitting formu expander icine alindi
-3. UI cilasi:
-   - Recommendation kartlarinda oncelik rozetleri (Zorunlu/Birincil/Onerilen/Alternatif)
-   - Stres/cap kategorilerinde emoji gostergeleri
+1. C1-C4: kritik girdi "neyi etkiler" help/caption'lari; F/T/CA/beta/d-D aralik ipuclari; adim baslik/aciklamalari; "Adim" terminolojisi.
+2. C5-C8: karar matrisi mevcut nokta etiketi + lejant; "bu ne anlama geliyor" ozeti; kloz "neden gecerli" baglami; oneri karti "neden bu oneri" + boyut.
+3. C9-C12: karsilastirma tablosuna Oncelik kolonu + trade-off caption; yonetici ozeti (PASS/FAIL, fitting, DM, marj, aksiyon); alan telafisi sade dil yorumu; "standart maddesi vs repo varsayimi" iz ayrimi.
+4. C13-C16: dogrulama hatalarina aksiyon caption'i; bos/hata durumunda sonraki adim; logbook durum etiketleri (Uygun/Uyarili/Uygun Degil) + yukleme aciklamasi; 2D/3D diyagram "ne gosteriyor" caption'lari.
+5. C17-C20: kritik metrik help'leri + metin tabanli durum; `us.fmt_*` ile tutarli format; "3 adimda kullanim ve terimler" onboarding/sozluk expander'i.
+6. i18n: 45 yeni `ux1..ux5` anahtari; locale 362 anahtar TR/EN parite.
+7. Dogrulama: `python3 -m pytest tests/ -q` → 614/614 PASSED.
+
+Not: C5-C12 kod degisiklikleri subagent ag hatasi nedeniyle dogrudan uygulandi; C9-C12 icin locale anahtarlari onceden eklenmisti.
+
+10 Donguluk parti (2026-10-23):
+
+1. Diagram i18n (`ui_diagram*`, 101 anahtar) + parity testi.
+2. `_cached_fitting_dimensions` (propose cache) + parity testi.
+3. Guvenlik: `_https_or_none`, generic update hatasi, logbook escaping + testler.
+4. Custom-F ust sinir uyarisi (fabricated/crossing 0.60) + testler.
+5. Hot-tap cutter no-op cagrisi kaldirildi + guidance testi.
+6. NaN/sifir guard'lari (`calc_t_req`, `evaluate_decision_matrix`/`analyze` FAIL) + testler.
+7. JSON yukleme `validate_saved_inputs` (49 test) + app entegrasyonu.
+8. PDF spinner + generic hata + rapor cache spinner.
+9. README/backlog/requirements-dev/continuity guncellendi.
+10. Paketleme dry-run: `datas`/`hiddenimports`/locale/assets tam; blocker yok.
+
+Dogrulama: `python3 -m pytest tests/ -q` → 614/614 PASSED. Locale: 292 anahtar, TR/EN setleri esit.
+
+Dongu 3C-2b-2b (i18n — karar matrisi):
+
+1. `ui/ui_decision_matrix.py`: `ASME_CLAUSE_REFERENCES_EN` (12 kloz) ve `FITTING_CHARACTERISTICS_EN` (5 fitting) eklendi; `get_language()` ile secim yapan `_clause_references()` / `_fitting_characteristics()` yardimcilari.
+2. Tablo basliklari, plot basligi/eksen/hover/annotation etiketleri `t("dm.*")` ile sarildi (22 anahtar).
+3. `tests/test_dm_i18n.py` eklendi (anahtar parite, EN yapi, Turkce karakter guard).
+4. Dogrulama: `python3 -m pytest tests/ -q` → 522/522 PASSED.
+
+Dongu 3C-2b-2a (i18n — oneri karti):
+
+1. `ui/ui_utils.py`: oncelik rozetleri, "Teknik temsil", standart/boyut/varsayim basliklari, malzeme karsilastirma basligi `t("card.*")` ile sarildi; 14 anahtar eklendi.
+2. `render_trace_block` varsayilan basligi cagri aninda `t()` ile cozuluyor.
+3. Dogrulama: `python3 -m pytest tests/ -q` → 512/512 PASSED.
+
+Dongu 3C-2b-1 (i18n — oneri paneli):
+
+1. `ui/ui_recommendations.py`: statik Turkce metinler `t("recs.*")` ile sarildi; 29 anahtar `locales/tr.json` + `en.json`'a eklendi.
+2. Motor/kloz dinamik metinleri (`rec.Desc`, `format_clause_reference`) kapsam disi birakildi.
+3. Dogrulama: `python3 -m pytest tests/ -q` → 512/512 PASSED (recs anahtar-parite testi eklendi).
+
+Dongu 3C-2a (i18n — girdi ekrani):
+
+1. `ui/ui_inputs.py`: tum kullanici-gorunur Turkce metinler `t("inputs.*", "<TR>")` ile sarildi; 55 yeni anahtar `locales/tr.json` + `locales/en.json`'a eklendi.
+2. SMYS AST testi `t(...)` cagrilarini cozecek sekilde guncellendi; i18n anahtar-parite testi eklendi.
+3. Dogrulama: `python3 -m pytest tests/ -q` → 510/510 PASSED.
+
+Dongu 3C-3 (fitting formu birim tutarliligi, hesap sonucu degismedi):
+
+1. `_render_fitting_form`: kaynak bacagi, pad/mans on kalinligi ve capi, fitting SMYS girisleri mm/in ve MPa/psi olarak unit-aware; imperial girisler motora mm/MPa cevrilerek gidiyor.
+2. Dogrulama: `python3 -m pytest tests/ -q` → 508/508 PASSED.
+
+Dongu 3C-1 (birim tutarliligi, hesap sonucu degismedi):
+
+1. `ui/ui_inputs.py`: SMYS girisleri MPa/psi (imperial'da psi girilip MPa'ya cevrilir; key `us.system` icerir); manuel OD/WT girisleri mm/in; OD/WT/SMYS caption'lari `us.fmt_*`.
+2. `ui/ui_analysis.py`: Hot Tap on isitma (°C/°F), isi girdisi (kJ/mm / kJ/in), akis (m/s / ft/s) unit-aware; fitting oneri caption'lari `us.fmt_length/fmt_area`.
+3. Dogrulama: `python3 -m pytest tests/ -q` → 508/508 PASSED.
+
+Dongu 4 (test sertlestirme):
+
+1. `tests/test_dm_contracts.py` (yeni): her oneri icin Type/Priority/Desc/Std/Img/Dims/DetailedData/ClauseTrace/Assumptions sozlesmesi; Priority (Mandatory/Recommended/Primary+Alternative); d/D=0.50, stress=0.20/0.50/1.00 ve >1.0 sinirlari.
+2. Golden alan sayilari (unreinforced + pad 24x8) ve bilinmeyen malzeme CE=0.38 fallback.
+3. Hidrotest Class 1-4 uctan uca.
+4. Dogrulama: `python3 -m pytest tests/ -q` → 508/508 PASSED.
+
+Dongu 3B (UI performans, hesap sonucu degismedi):
+
+1. `ui/ui_analysis.py`: 2D/3D figürleri `@st.cache_data` ile cache'lendi; HTML rapor tum girdileri anahtar alan cache'li wrapper'a tasindi; `eng.analyze` etrafina `st.spinner` eklendi.
+
+Dongu 2 (normatif, lisansli PDF ile dogrulandi — hesap/oneri sonucu degisti):
+
+1. `engine.py` `_HYDROTEST_FACTORS`: Table 841.3.2-1 (s.54) → Class1=1.25, Class2=1.25, Class3=1.50, Class4=1.50 (onceki 1.10/1.25/1.40/1.40).
+2. `engine_math.py` `compute_branch_sif`: standarda aykiri `0.5*(1+d/D)` carpani kaldirildi; MSS SP-97 olet icin `ii=io`. Split-tee `3.8*T/r2` degeri Table E-1'de yok; `shortcut:` ile isaretlendi (degistirilmedi).
+3. `engine.py` `DECISION_MATRIX_RULES`: Table 831.4.2-1 (s.30) kloz zincirleri; ≤%20 uc d/D alt bandina ayrildi (11 kural); tum hucrelere (j),(k), >%50/>%50'ye (f) eklendi; 20-50%/25-50'deki hatali (e) kaldirildi.
+4. `select_smart_fitting`: kural disi ikinci kloz izi zenginlestirmesi kaldirildi (tek kaynak).
+
+Dongu 3A (UI state machine, hesap sonucu degismedi):
+
+1. `app.py`: pipe formu yalnizca Step 1'de render edilir; Step 2/3 session_state geometrisini kullanir (logbook fallback korunur).
+2. `ui/ui_recommendations.py`: Step 2 `dm_results`'i yalnizca teknik girdiler/geometri degismediyse tekrar kullanir (`_dm_inputs_stale`); degisirse yeniden hesaplar.
+3. `ui/ui_analysis.py`: `analyze` oncesi run/branch session_state'e yazilir (Step 3 bayat geometri onlendi).
+4. `reporting/html.py`: NPS / seam_type / thickness_basis alanlari da escape edildi.
 
 Dogrulama:
-- `python -m py_compile` tum modullerde basarili
-- `python -m pytest tests/ -v --tb=short`: 334/334 PASSED
+- `python3 -m pytest tests/ -q`: 468/468 PASSED
+- Yeni testler: normatif (hidrotest, SIF golden, 9-hucre kloz dongusu), stale-DM helper, rapor escaping
+
+Dongu 1 (guvenlik + crash + sozlesme, hesap sonucu degismedi):
+
+1. `ui/ui_analysis.py`: eksik `length_mm_to_in` importu (Step 3 metrik ekranindaki NameError) duzeltildi; `_safe_filename` ile PDF/HTML dosya adlarinda path traversal engellendi.
+2. `reporting/html.py`: rapor metadata alanlari `html.escape` ile kacirildi (stored XSS kapatildi).
+3. `engine_contracts.py`: `PipeSpecification.to_dict()` geriye uyumlu olarak buyuk harf motor anahtarlarini da uretiyor; `pipe_spec_from_dict` round-trip calisiyor.
+4. `engine.py`: `InputValidator.validate()` NaN/sonsuz/sayisal olmayan girdileri reddediyor (formul degismedi).
+
+Dogrulama:
+- `python -m py_compile` tum degisen modullerde basarili
+- `python3 -m pytest tests/ -q`: 424/424 PASSED (`tests/test_security_regressions.py` eklendi)
 
 ## Acik Kalanlar
 
+- Diagram etiketleri `mm` gosteriyor (imperial modda da); birim farkindaligi ayri bir dongu.
+- `engine.py` `DECISION_MATRIX_RULES` Desc/Assumptions Turkce kaliyor (motor-seviyesi i18n tasarimi gerekir).
+- `ui_decision_matrix.py` modul seviyesinde iki assert var (TR/EN anahtar paritesi); test de ayni seyi dogruluyor — ileride kaldirilabilir.
+- `ui/ui_recommendations.py` icinde `render_trace_block("Decision Matrix Clause Trace")` basligi sabit Ingilizce.
+- `locales/tr.json`/`en.json` icinde `inputs.section_title` anahtari kullanilmiyor (temizlenebilir).
+- Dongu 3C-4 (birim): imperial'da weld-leg/pad girisleri in'e yuvarlanir; kullanicinin alani elle onaylamasi ~0.25 mm'ye kadar sapma yaratabilir (metrik etkilenmez).
+- `recommendations` `Dims` alanı yalnızca TEE/OLET/SLEEVE iceren Type'larda doluyor; yeni bir Type eklenirse sessizce bos kalabilir.
+- SIF golden testleri motorun kendi formulleriyle tutarliligi kilitliyor; lisansli metne karsi bagimsiz dogrulama degil.
+- Split-tee `h=3.8*T/r2` heuristic'i Table E-1'de yok — lisansli kaynakla değiştirilmeli.
+- Extruded outlet `h` formülü PDF OCR nedeniyle dogrulanamadi.
 - `engine.py` override katmani temizlenebilir (ayri bir refactor sprinti)
-- HTML rapor dili tamamen Turkcelestirilebilir
 - PDF/DOCX rapor ciktilari eklenebilir
 - EXE build yeniden yapilmali (build-deploy agent)
 
 ## Bir Sonraki Adim
 
-- `build_exe.py` ile yeni EXE paketi olustur
-- EXE build sonrasi smoke test yap
+- Diagram birim farkindaligi (imperial) ve motor-seviyesi i18n tasarimi
+- Split-tee `3.8*T/r2` / extruded outlet `h` icin lisansli kaynak dogrulamasi
+- `python build_exe.py` ile gercek EXE/DMG build ve smoke test
 
 ## Important Implementation Note
 
@@ -181,6 +273,98 @@ Bu, backlogdaki `UI kodunu modulerlestir` maddesiyle de direkt uyumlu.
 - Hot tap icin `A1 = 0.0` mantigi repo muhafazakar kabulu olarak anlatilmali.
 
 ## Session Log
+
+### 2026-10-23 - 20 UX anlasilirlik dongusu
+
+Yapilanlar:
+- Girdi/adim netligi, karar matrisi ve oneri gerekceleri, sonuc yorumu, hata yonlendirmesi, logbook, diyagram aciklamalari, onboarding/sozluk
+- Yeni ozellik yok; 45 yeni i18n anahtari (locale 362, TR/EN parite)
+- QA: 614/614 PASSED
+- Not: subagent ag hatasi nedeniyle C9-C20 dogrudan uygulandi; canli Streamlit smoke testi yapilmadi
+
+### 2026-10-23 - 10 Donguluk otonom parti
+
+Yapilanlar:
+- D1 diagram i18n, D2 propose cache, D3 guvenlik, D4 custom-F, D5 cutter, D6 NaN guard, D7 JSON validation, D8 UI polish, D9 docs, D10 packaging dry-run
+- 614/614 test PASSED; locale 292 anahtar TR/EN esit
+- Yeni test dosyalari: test_diagram_i18n, test_engine_guards, test_ui_utils (+ guncellenenler)
+- Acik: diagram imperial birimleri, motor dinamik i18n, split-tee/extruded SIF, gercek EXE build
+
+### 2026-10-23 - Dongu 3C-2b-2b (i18n karar matrisi)
+
+Yapilanlar:
+- Kloz referanslari ve fitting karakteristikleri TR/EN paralel sozluk + dil secici
+- Tablo/plot etiketleri `t("dm.*")` (22 anahtar)
+- `tests/test_dm_i18n.py` (10 test: parite, yapi, Turkce karakter guard)
+- QA: 522/522 PASSED
+- Acik: diagram i18n (3C-2b-3), motor dinamik metinleri
+
+### 2026-10-23 - Dongu 3C-2b-2a (i18n oneri karti)
+
+Yapilanlar:
+- `ui_utils.py` oncelik rozetleri ve statik basliklar `t("card.*")` (14 anahtar)
+- `render_trace_block` basligi cagri aninda cevriliyor
+- QA: 512/512 PASSED
+- Acik: decision matrix + diagram i18n; motor dinamik metinleri
+
+### 2026-10-23 - Dongu 3C-2b-1 (i18n oneri paneli)
+
+Yapilanlar:
+- `ui_recommendations.py` statik metinleri `t("recs.*")` (29 anahtar, TR/EN)
+- recs anahtar-parite testi eklendi
+- QA: 512/512 PASSED
+- Acik: decision matrix + ui_utils + diagram i18n; motor/kloz dinamik metinleri
+
+### 2026-10-23 - Dongu 3C-2a (i18n girdi ekrani)
+
+Yapilanlar:
+- `ui_inputs.py` kullanici metinleri `t("inputs.*")` ile sarildi (55 anahtar, TR/EN)
+- SMYS AST testi `t()` cagrilarini cozecek sekilde guncellendi; anahtar-parite testi eklendi
+- QA: 510/510 PASSED
+- Acik: `ui_recommendations.py`, `ui_decision_matrix.py`, diagram i18n (3C-2b)
+
+### 2026-10-23 - Dongu 3C-3 (fitting formu birimleri)
+
+Yapilanlar:
+- Kaynak bacagi / pad-mans on / fitting SMYS girisleri unit-aware
+- Imperial girisler motora mm/MPa cevrilerek gidiyor; metrik davranis ayni
+- QA: 508/508 PASSED
+- Acik: i18n (3C-2)
+
+### 2026-10-23 - Dongu 3C-1 (birim tutarliligi)
+
+Yapilanlar:
+- Input ve sonuc ekranlarinda mm/MPa/°C etiketleri unit-aware hale getirildi
+- Metric davranis byte-identical; imperial SMYS psi girisli, motor MPa aliyor
+- QA: 508/508 PASSED
+- Acik: i18n (3C-2), weld-leg/pad input birimleri (3C-3)
+
+### 2026-10-23 - Dongu 3B + 4 (performans + test)
+
+Yapilanlar:
+- Dongu 3B: 2D/3D figür ve HTML rapor cache (`@st.cache_data`), `analyze` spinner
+- Dongu 4: DM kontrat/Priority, sinir degerleri, golden alan sayilari, CE fallback, hidrotest uctan uca
+- QA: 508/508 PASSED
+- Not: 3C (birim/i18n) ve split-tee/extruded SIF dogrulamasi acik
+
+### 2026-10-23 - Dongu 2 + 3A (normatif + UI state)
+
+Yapilanlar:
+- Dongu 2: ASME B31.8-2025 PDF'den (Table 841.3.2-1 s.54, Table E-1 s.153-154, Table 831.4.2-1 s.30) hidrotest carpanlari, SIF ve DM kloz zincirleri duzeltildi
+- Dongu 3A: Step 1/2/3 state siniri, `dm_results` stale korumasi (`_dm_inputs_stale`), run/branch persist
+- QA: 468/468 PASSED; code-reviewer bulgusu (bayat DM) kapatildi
+- Not: hesap sonucu degisti (hidrotest P_test ve olet SIF); geri almak icin bu commit oncesi HEAD'e donulebilir
+
+### 2026-10-23 - Dongu 1 (guvenlik + crash + sozlesme)
+
+Yapilanlar:
+- `orchestrator` ajani eklendi (primary, onay kapili delegasyon)
+- 4 paralel salt-okunur denetim (engine/DM, UI/UX, guvenlik, test bosluklari)
+- Dongu 1 uygulandi: `length_mm_to_in` crash, HTML XSS, PDF path traversal, contract round-trip, NaN guard
+- 15 yeni regresyon testi (`tests/test_security_regressions.py`)
+- `python3 -m pytest tests/ -q`: 424/424 PASSED
+
+Not: Dongu 2'deki hidrotest carpanlari celiskisi bilerek ertelendi; hesap sonucunu degistirdigi icin once standart PDF'den teyit gerekiyor.
 
 ### 2026-03-14
 

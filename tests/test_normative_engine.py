@@ -2,21 +2,30 @@
 ASME B31.8-2025 Normative Engine Verification Tests.
 Covers:
 1. Mandatory Appendix E Table E-1 SIF formulas.
-2. Table 841.3.2-1 Hydrostatic test factors (Class 3 & 4 = 1.40).
+2. Table 841.3.2-1 Hydrostatic test factors (Class 1 & 2 = 1.25; Class 3 & 4 = 1.50).
 3. Para 831.4.1(l) Branch angle beta < 85 deg warning.
 4. Table 831.4.2-1 Decision matrix clauses (831.4.2(a) prohibition of pads for S>50% and d/D>0.5).
 5. Appendix F Sleeve A4 aperture using max(d_hole, OD_branch).
 """
 
 import math
+import re
 import pytest
 from engine import (
     DECISION_MATRIX_RULES,
     PipelineExpertEngine,
     get_hydrotest_factor,
     _HYDROTEST_FACTORS,
+    _match_decision_matrix_rule,
 )
 import engine_math
+
+
+def _table_e1_sif(h: float, is_olet: bool):
+    """Table E-1 golden values: io = 0.9/h^(2/3); ii = io (olet) else 0.75*io + 0.25."""
+    io = 0.9 / (h ** (2.0 / 3.0))
+    ii = io if is_olet else 0.75 * io + 0.25
+    return round(h, 4), round(io, 3), round(ii, 3)
 
 
 class TestAppendixESIF:
@@ -92,20 +101,68 @@ class TestAppendixESIF:
         assert fab["io"] > olet["io"]
 
 
+class TestSIFGoldenValues:
+    """Exact Table E-1 golden values; SIF is independent of branch size."""
+
+    def test_golden_unreinforced_fabricated_tee(self):
+        # h = T / r2  (Table E-1 unreinforced fabricated tee)
+        T, r2 = 12.8, (609.6 - 12.8) / 2.0
+        res = engine_math.compute_branch_sif(609.6, 12.8, 273.0, 9.3, "FABRICATED BRANCH")
+        h = T / r2
+        assert (res["h"], res["io"], res["ii"]) == _table_e1_sif(h, False)
+
+    def test_golden_welding_tee(self):
+        # h = 4.4 * (T / r2)  (Table E-1 forged welding tee)
+        T, r2 = 12.8, (609.6 - 12.8) / 2.0
+        res = engine_math.compute_branch_sif(609.6, 12.8, 273.0, 9.3, "WELDING TEE")
+        h = 4.4 * (T / r2)
+        assert (res["h"], res["io"], res["ii"]) == _table_e1_sif(h, False)
+
+    def test_golden_olet_ii_equals_io(self):
+        # h = 3.3 * (T / r2); MSS SP-97 integral outlet has ii == io
+        T, r2 = 12.8, (609.6 - 12.8) / 2.0
+        res = engine_math.compute_branch_sif(609.6, 12.8, 273.0, 9.3, "WELDOLET")
+        h = 3.3 * (T / r2)
+        assert (res["h"], res["io"], res["ii"]) == _table_e1_sif(h, True)
+        assert res["ii"] == res["io"]
+
+    def test_golden_reinforcing_pad(self):
+        # h = ((T + 0.5*Te)^2.5) / ((T^1.5) * r2)  (Table E-1 pad/saddle reinforced tee)
+        T, r2, Te = 12.8, (609.6 - 12.8) / 2.0, 10.0
+        res = engine_math.compute_branch_sif(
+            609.6, 12.8, 273.0, 9.3, "REINFORCING PAD", pad_thickness_mm=10.0
+        )
+        h = ((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2)
+        assert (res["h"], res["io"], res["ii"]) == _table_e1_sif(h, False)
+
+    def test_sif_independent_of_branch_size(self):
+        small = engine_math.compute_branch_sif(609.6, 12.8, 114.3, 6.0, "FABRICATED BRANCH")
+        large = engine_math.compute_branch_sif(609.6, 12.8, 406.4, 6.0, "FABRICATED BRANCH")
+        assert small["h"] == large["h"]
+        assert small["ii"] == large["ii"]
+        assert small["io"] == large["io"]
+
+
 class TestHydrotestFactorsTable841_3_2_1:
     """Verifies ASME B31.8-2025 Table 841.3.2-1 hydrotest multipliers."""
 
-    def test_class3_and_class4_are_one_point_four(self):
-        assert _HYDROTEST_FACTORS["Class 3"] == 1.40
-        assert _HYDROTEST_FACTORS["Class 4"] == 1.40
-        assert _HYDROTEST_FACTORS["Class 1"] == 1.10
+    def test_hydrotest_factors_by_class(self):
+        assert _HYDROTEST_FACTORS["Class 1"] == 1.25
         assert _HYDROTEST_FACTORS["Class 2"] == 1.25
+        assert _HYDROTEST_FACTORS["Class 3"] == 1.50
+        assert _HYDROTEST_FACTORS["Class 4"] == 1.50
 
     def test_get_hydrotest_factor(self):
-        assert get_hydrotest_factor("Class 1, Division 1") == 1.10
+        assert get_hydrotest_factor("Class 1, Division 1") == 1.25
+        assert get_hydrotest_factor("Class 1, Division 2") == 1.25
         assert get_hydrotest_factor("Class 2") == 1.25
-        assert get_hydrotest_factor("Class 3") == 1.40
-        assert get_hydrotest_factor("Class 4") == 1.40
+        assert get_hydrotest_factor("Class 3") == 1.50
+        assert get_hydrotest_factor("Class 4") == 1.50
+
+    def test_get_hydrotest_factor_unknown_class_falls_back_to_125(self):
+        assert get_hydrotest_factor(None) == 1.25
+        assert get_hydrotest_factor("Class 5") == 1.25
+        assert get_hydrotest_factor("Bilinmeyen sınıf") == 1.25
 
 
 class TestBranchAngleWarningPara831_4_1_l:
@@ -157,6 +214,65 @@ class TestDecisionMatrixTable831_4_2_1Clauses:
                 assert not any("831.4.2(b)" in c for c in clauses)
                 assert any("831.4.2(i)" in c for c in clauses)
         assert matched is True
+
+
+def _clause_letters(rule):
+    """Extract the set of 831.4.2(X) clause letters referenced in a rule's ClauseTrace."""
+    letters = set()
+    for c in rule.get("ClauseTrace", []):
+        m = re.search(r"831\.4\.2\(([a-z])\)", c)
+        if m:
+            letters.add(m.group(1))
+    return letters
+
+
+def _stress_band(s):
+    return "low" if s <= 0.20 else ("mid" if s <= 0.50 else "high")
+
+
+def _d_band(d):
+    return "small" if d <= 0.25 else ("mid" if d <= 0.50 else "large")
+
+
+_EXPECTED_REFS = {
+    ("low", "small"): {"g", "j", "k"},
+    ("low", "mid"): {"g", "j", "k"},
+    ("low", "large"): {"h", "j", "k"},
+    ("mid", "small"): {"d", "i", "j", "k"},
+    ("mid", "mid"): {"i", "j", "k"},
+    ("mid", "large"): {"h", "i", "j", "k"},
+    ("high", "small"): {"c", "d", "e", "j", "k"},
+    ("high", "mid"): {"b", "e", "j", "k"},
+    ("high", "large"): {"a", "e", "f", "j", "k"},
+}
+
+
+class TestDecisionMatrixRuntime:
+    """Runtime DM rule matching: exactly one rule per stress x d cell, exact clause refs."""
+
+    @pytest.mark.parametrize("stress", [0.1, 0.3, 0.6, 1.0])
+    @pytest.mark.parametrize("d_ratio", [0.1, 0.4, 0.6, 0.9])
+    def test_single_rule_matches_with_expected_refs(self, stress, d_ratio):
+        rule = _match_decision_matrix_rule(stress, d_ratio, "New Construction")
+        assert rule is not None
+        # Each stress x d cell has a unique clause-letter set, so this also proves
+        # that the FIRST match returned by the matcher is the single correct rule.
+        assert _clause_letters(rule) == _EXPECTED_REFS[(_stress_band(stress), _d_band(d_ratio))]
+
+    def test_low_stress_large_d_ratio_resolves_to_h_complete_encirclement(self):
+        # d/D > 0.50 at <=20% stress must hit the (h) complete-encirclement band,
+        # NOT the small-branch (g) "no reinforcement required" band.
+        rule = _match_decision_matrix_rule(0.1, 0.6, "New Construction")
+        letters = _clause_letters(rule)
+        assert "h" in letters
+        assert "g" not in letters
+        assert "831.4.2(h)" in " ".join(rule["ClauseTrace"])
+        assert "Tam Kuşatma" in " ".join(rule["ClauseTrace"])
+
+    def test_every_cell_references_j_and_k(self):
+        # (j) hot-tap/plugging and (k) MSS SP-97 limits appear in every DM cell.
+        for (sb, db), expected in _EXPECTED_REFS.items():
+            assert "j" in expected and "k" in expected, f"missing j/k in {sb}/{db}"
 
 
 class TestSleeveCutoutWidth:

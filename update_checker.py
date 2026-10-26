@@ -180,6 +180,13 @@ def _error_result(current_version: str, message: str) -> Dict[str, Any]:
     }
 
 
+def _https_or_none(url: Any) -> Optional[str]:
+    """Yalnızca güvenli HTTPS URL'lerine izin verir; diğer tüm değerler için None."""
+    if isinstance(url, str) and url.startswith("https://"):
+        return url
+    return None
+
+
 def check_for_update(
     current_version: str,
     slug: str = REPO_SLUG,
@@ -214,9 +221,9 @@ def check_for_update(
         "status": "update_available" if compare_versions(latest_tag, current_version) > 0 else "up_to_date",
         "current": current_version,
         "latest": f"{latest_ver[0]}.{latest_ver[1]}.{latest_ver[2]}",
-        "release_url": payload.get("html_url"),
+        "release_url": _https_or_none(payload.get("html_url")),
         "release_name": payload.get("name"),
-        "asset_url": (asset or {}).get("browser_download_url"),
+        "asset_url": _https_or_none((asset or {}).get("browser_download_url")),
         "asset_name": (asset or {}).get("name"),
         "error": None,
     }

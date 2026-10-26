@@ -4,6 +4,7 @@
 
 import plotly.graph_objects as go
 from engine import DECISION_MATRIX_RULES
+from i18n import get_language, t
 
 
 # ASME B31.8-2025 Para 831.4 kloz referansları (numara + kısa mühendislik yorumu).
@@ -110,6 +111,109 @@ ASME_CLAUSE_REFERENCES = {
     },
 }
 
+# English counterpart of ASME_CLAUSE_REFERENCES (same keys, same structure).
+ASME_CLAUSE_REFERENCES_EN = {
+    "831.4.1": {
+        "title": "Reinforcement of Welded Branch Connections (Area Replacement)",
+        "description": "Required reinforcement area rule at the branch connection crotch region; the core of the area replacement method.",
+        "requirements": [
+            "(b) Required reinforcement: available metal area ≥ required area (together with Appendix F Fig. F-2.1.5-1)",
+            "(c) Required area A_R = d × t; d = the greater of the finished opening length parallel to the run axis and the branch inside diameter",
+            "(d) Available area = run excess + branch excess + added reinforcement metal (including weld)",
+            "(e) Reinforcement zone: length d on each side; width 2.5 times the run nominal wall, at most 2.5 times the branch nominal wall",
+            "(l) β < 85°: the connection weakens as the angle decreases; individual engineering study and sufficient added reinforcement required",
+        ],
+    },
+    "831.4.2(a)": {
+        "title": "Forged Steel Tee / Full Sleeve Mandatory (Local Pad Prohibited)",
+        "description": "Stress > 50% and d/D > 0.50: Smooth-profile forged steel tee preferred; when a tee cannot be applied to the existing line, a full encirclement sleeve is mandatory. Pad, partial saddle, or other local reinforcements are STRICTLY PROHIBITED.",
+        "requirements": [
+            "Smooth-profile forged steel tee (ASME B16.9) preferred",
+            "If tee cannot be applied or on live line, full encirclement sleeve (complete encirclement) is mandatory",
+            "Pad, saddle, or other local reinforcement elements MUST NOT be used",
+        ],
+    },
+    "831.4.2(b)": {
+        "title": "Forged Steel Tee / Full Encirclement / Pad / Saddle (Stress > 50%, d/D 25%-50%)",
+        "description": "Stress > 50% and d/D 25%-50%: Smooth-profile forged tee preferred; alternatively full sleeve, saddle, or pad may be used.",
+        "requirements": [
+            "Forged steel tee preferred",
+            "Alternatively full encirclement, pad, or saddle may be used",
+            "Pad/saddle must be attached to the run with continuous weld",
+        ],
+    },
+    "831.4.2(c)": {
+        "title": "Full Encirclement / Pad / Saddle / Weldolet (Stress > 50%, d/D <= 25%)",
+        "description": "Stress > 50% and d/D <= 25%: Reinforcement may be full encirclement, pad, saddle, or weldolet; weld leg limits apply.",
+        "requirements": [
+            "Full encirclement, pad, saddle, or weldolet may be used",
+            "Reinforcement thickness must not exceed 1.5 times the run thickness",
+            "Weld details must comply with Appendix I",
+        ],
+    },
+    "831.4.2(d)": {
+        "title": "Small-Diameter Branches (No Reinforcement Calculation Required)",
+        "description": "Area replacement calculation is not required for branch openings NPS 2 (DN 50) and smaller.",
+        "requirements": [
+            "Adequate reinforcement must still be provided for vibration and other loads",
+            "This exemption depends only on the size condition",
+        ],
+    },
+    "831.4.2(e)": {
+        "title": "Weld Details (Run / Branch / Reinforcement)",
+        "description": "Detail requirements for all welds joining run, branch, and reinforcement.",
+        "requirements": [
+            "Weld details must conform to Mandatory Appendix I figures",
+            "Weld procedure (WPS/PQR) must be qualified",
+        ],
+    },
+    "831.4.2(f)": {
+        "title": "Inner Edges of the Finished Opening",
+        "description": "Chamfer/finish requirements for the inner edges of the finished opening.",
+        "requirements": [
+            "Inner edges must be suitably chamfered/finished",
+        ],
+    },
+    "831.4.2(g)": {
+        "title": "Conditions Where Reinforcement Is Not Required",
+        "description": "Opening reinforcement is not required when certain conditions are met.",
+        "requirements": [
+            "Conditions must be evaluated together with design requirements",
+        ],
+    },
+    "831.4.2(h)": {
+        "title": "When Reinforcement Exceeds Half the Circumference (Full Encirclement / Tee Mandatory)",
+        "description": "If reinforcement is required and wraps more than half the run circumference, full encirclement or forged tee is mandatory.",
+        "requirements": [
+            "If reinforcement wraps more than half the run circumference, full encirclement sleeve is mandatory",
+            "Alternatively a smooth-profile forged steel tee may be used",
+        ],
+    },
+    "831.4.2(i)": {
+        "title": "Any Reinforcement Type (Compliant with 831.4.1)",
+        "description": "Any reinforcement type meeting the 831.4.1 design requirements may be used.",
+        "requirements": [
+            "Area replacement and weld detail conditions must be met",
+        ],
+    },
+    "831.4.2(j)": {
+        "title": "Hot Tap / Plugging Tee-Type Fittings",
+        "description": "Special requirements for tee-type configuration and end weld design for hot tap or plugging fittings.",
+        "requirements": [
+            "Pressure-containing hot tap tee sleeve end fillet weld is sized per Fig. I-1.1-4",
+            "End face thickness and chamfer conditions must be met",
+        ],
+    },
+    "831.4.2(k)": {
+        "title": "MSS SP-97 Fittings — Up to Half the Run Pipe",
+        "description": "MSS SP-97 integral reinforced fittings may be used up to half the run pipe (d/D ≤ 0.5).",
+        "requirements": [
+            "When d/D > 0.5 the exemption is not automatic; additional engineering evaluation required",
+            "Manufacturer qualification must be provided",
+        ],
+    },
+}
+
 # Fitting tipi özellikleri
 FITTING_CHARACTERISTICS = {
     "WELDOLET / PAD / SADDLE": {
@@ -196,6 +300,115 @@ FITTING_CHARACTERISTICS = {
     },
 }
 
+# English counterpart of FITTING_CHARACTERISTICS (same keys, translated values).
+# cost and numeric threshold tokens (≤ 50%, > 50%, ≤ 20%) are kept unchanged.
+FITTING_CHARACTERISTICS_EN = {
+    "WELDOLET / PAD / SADDLE": {
+        "cost": "$$",
+        "fabrication": "Medium",
+        "installation": "Welding required",
+        "advantages": [
+            "Low cost",
+            "Compact design",
+            "Suitable for small and medium branches",
+        ],
+        "disadvantages": [
+            "Not suitable for high stress + large branch",
+            "Weld quality important",
+        ],
+        "stress_suitable": "≤ 50%",
+        "d_ratio_suitable": "≤ 50%",
+    },
+    "WELDING TEE / PAD / SADDLE / WELDOLET": {
+        "cost": "$$$",
+        "fabrication": "Medium",
+        "installation": "Welding required",
+        "advantages": [
+            "Reliable at high stress",
+            "Flexible option",
+            "Good material compatibility",
+        ],
+        "disadvantages": [
+            "Medium cost",
+            "May not be suitable for large branch",
+        ],
+        "stress_suitable": "≤ 50%",
+        "d_ratio_suitable": "≤ 50%",
+    },
+    "FACTORY WELDING TEE (B16.9)": {
+        "cost": "$$$$",
+        "fabrication": "Factory product",
+        "installation": "Welding required",
+        "advantages": [
+            "Highest quality assurance",
+            "Ideal for large branches",
+            "Mandatory at high stress",
+        ],
+        "disadvantages": [
+            "Highest cost",
+            "Long lead time",
+            "Limited size options",
+        ],
+        "stress_suitable": "> 50%",
+        "d_ratio_suitable": "> 50%",
+    },
+    "FULL ENCIRCLEMENT SLEEVE/TEE": {
+        "cost": "$$$",
+        "fabrication": "Welded",
+        "installation": "Welding required",
+        "advantages": [
+            "Maximum strength",
+            "Safe under all conditions",
+            "Ideal for Hot Tap",
+        ],
+        "disadvantages": [
+            "High cost",
+            "Complex design",
+            "Installation requires special care",
+        ],
+        "stress_suitable": "All range",
+        "d_ratio_suitable": "All range",
+    },
+    "FABRICATED BRANCH / OLET / TEE": {
+        "cost": "$",
+        "fabrication": "Low / Medium",
+        "installation": "Minimal welding",
+        "advantages": [
+            "Lowest cost",
+            "Simple design",
+            "Suitable at low stress",
+        ],
+        "disadvantages": [
+            "Not suitable at high stress",
+            "Limited strength",
+        ],
+        "stress_suitable": "≤ 20%",
+        "d_ratio_suitable": "All range",
+    },
+}
+
+# Parallel dict self-check: TR/EN key sets must stay in sync.
+assert set(ASME_CLAUSE_REFERENCES) == set(ASME_CLAUSE_REFERENCES_EN), (
+    "ASME_CLAUSE_REFERENCES TR/EN key mismatch"
+)
+assert set(FITTING_CHARACTERISTICS) == set(FITTING_CHARACTERISTICS_EN), (
+    "FITTING_CHARACTERISTICS TR/EN key mismatch"
+)
+
+
+def _clause_references():
+    """Aktif dile göre kloz referans sözlüğünü döndür."""
+    if get_language() == "en":
+        return ASME_CLAUSE_REFERENCES_EN
+    return ASME_CLAUSE_REFERENCES
+
+
+def _fitting_characteristics():
+    """Aktif dile göre fitting özellik sözlüğünü döndür."""
+    if get_language() == "en":
+        return FITTING_CHARACTERISTICS_EN
+    return FITTING_CHARACTERISTICS
+
 
 def get_rule_color(rule_index):
     """Kural indexine göre renk ata."""
@@ -211,6 +424,39 @@ def get_rule_color(rule_index):
         "#DDA0DD",  # 8: Low stress, any branch (plum)
     ]
     return colors[min(rule_index, len(colors) - 1)]
+
+
+def _match_rule(stress_ratio, d_ratio, op_type):
+    """Eşleşen karar matrisi kuralını yerel olarak bul (engine fonksiyonu çağrılmaz)."""
+    for rule in DECISION_MATRIX_RULES:
+        if rule.get("stress_min_inclusive", True):
+            if stress_ratio < rule["stress_min"]:
+                continue
+        else:
+            if stress_ratio <= rule["stress_min"]:
+                continue
+        if rule.get("stress_max_inclusive", True):
+            if stress_ratio > rule["stress_max"]:
+                continue
+        else:
+            if stress_ratio >= rule["stress_max"]:
+                continue
+        if rule.get("d_ratio_min_inclusive", True):
+            if d_ratio < rule["d_ratio_min"]:
+                continue
+        else:
+            if d_ratio <= rule["d_ratio_min"]:
+                continue
+        if rule.get("d_ratio_max_inclusive", True):
+            if d_ratio > rule["d_ratio_max"]:
+                continue
+        else:
+            if d_ratio >= rule["d_ratio_max"]:
+                continue
+        if "op_type" in rule and rule["op_type"] != op_type:
+            continue
+        return rule
+    return None
 
 
 def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=None, op_type="New Construction"):
@@ -246,6 +492,8 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
         rec_title = " / ".join(rec_types[:1])  # İlk tavsiyeyi göster
         
         # Dikdörtgen bölgeyi Scatter trace olarak ekle (interaktif hover ve lejant desteği)
+        hover_stress = t("dm.hover_stress_ratio", "Stres Oranı")
+        hover_d_ratio = t("dm.hover_d_ratio", "Çap Oranı (d/D)")
         fig.add_trace(go.Scatter(
             x=[d_ratio_min, d_ratio_max, d_ratio_max, d_ratio_min, d_ratio_min],
             y=[stress_min, stress_min, stress_max, stress_max, stress_min],
@@ -255,15 +503,16 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
             opacity=0.4,
             line=dict(color=color, width=1.5),
             name=rec_title,
-            hovertext=f"<b>{rec_title}</b><br>Stres Oranı: {stress_min:.0%} - {stress_max:.0%}<br>Çap Oranı (d/D): {d_ratio_min:.0%} - {d_ratio_max:.0%}",
+            hovertext=f"<b>{rec_title}</b><br>{hover_stress}: {stress_min:.0%} - {stress_max:.0%}<br>{hover_d_ratio}: {d_ratio_min:.0%} - {d_ratio_max:.0%}",
             hoverinfo="text",
         ))
     
     # Başlık ve eksen etiketleri
     fig.update_layout(
-        title=f"ASME B31.8 Table 831.4.2-1 Karar Matrisi ({op_type})",
+        title=t("dm.plot_title", "ASME B31.8 Table 831.4.2-1 Karar Matrisi ({op_type})", op_type=op_type),
+        legend_title=dict(text=t("ux2.legend_title", "Karar Bölgeleri")),
         xaxis=dict(
-            title="Çap Oranı (d/D)",
+            title=t("dm.x_axis", "Çap Oranı (d/D)"),
             range=[0, 1],
             tickformat=".0%",
         ),
@@ -279,21 +528,52 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
     
     # Mevcut konumu işaretle
     if current_stress_ratio is not None and current_d_ratio is not None:
+        current_label = t("dm.current_marker", "Mevcut Durumu")
         fig.add_trace(go.Scatter(
             x=[current_d_ratio],
             y=[current_stress_ratio],
             mode="markers",
             marker=dict(size=15, color="black", symbol="star"),
-            name="Mevcut Durumu",
-            hovertext=f"<b>Mevcut Durumu</b><br>Stres: {current_stress_ratio:.1%}<br>d/D: {current_d_ratio:.1%}",
+            name=current_label,
+            hovertext=f"<b>{current_label}</b><br>{t('dm.hover_stress', 'Stres')}: {current_stress_ratio:.1%}<br>{t('dm.hover_d_over_d', 'd/D')}: {current_d_ratio:.1%}",
             hoverinfo="text",
         ))
+
+        # Eşleşen bölgeyi yerel olarak bul ve işaretin yanına okunur bir açıklama ekle
+        matched_rule = _match_rule(min(current_stress_ratio, 1.0), current_d_ratio, op_type)
+        if matched_rule and matched_rule.get("recommendations"):
+            matched_type = matched_rule["recommendations"][0]["Type"]
+            ann_text = t(
+                "ux2.marker_annotation",
+                "Mevcut: stres {stress:.0%} · d/D {d_ratio:.0%} → {type}",
+                stress=current_stress_ratio, d_ratio=current_d_ratio, type=matched_type,
+            )
+        else:
+            ann_text = t(
+                "ux2.marker_annotation_no_type",
+                "Mevcut: stres {stress:.0%} · d/D {d_ratio:.0%}",
+                stress=current_stress_ratio, d_ratio=current_d_ratio,
+            )
+        fig.add_annotation(
+            x=current_d_ratio,
+            y=current_stress_ratio,
+            text=ann_text,
+            showarrow=True,
+            arrowhead=2,
+            arrowcolor="black",
+            xshift=15,
+            yshift=30,
+            bgcolor="white",
+            bordercolor="black",
+            borderwidth=1,
+            font=dict(size=11),
+        )
     
     # Grid çizgileri
-    fig.add_hline(y=0.20, line_dash="dash", line_color="gray", opacity=0.5, annotation_text="Düşük / Orta stres sınırı")
-    fig.add_hline(y=0.50, line_dash="dash", line_color="gray", opacity=0.5, annotation_text="Orta / Yüksek stres sınırı")
+    fig.add_hline(y=0.20, line_dash="dash", line_color="gray", opacity=0.5, annotation_text=t("dm.ann_low_mid_stress", "Düşük / Orta stres sınırı"))
+    fig.add_hline(y=0.50, line_dash="dash", line_color="gray", opacity=0.5, annotation_text=t("dm.ann_mid_high_stress", "Orta / Yüksek stres sınırı"))
     fig.add_vline(x=0.25, line_dash="dash", line_color="gray", opacity=0.5)
-    fig.add_vline(x=0.50, line_dash="dash", line_color="gray", opacity=0.5, annotation_text="Küçük / Büyük branş sınırı")
+    fig.add_vline(x=0.50, line_dash="dash", line_color="gray", opacity=0.5, annotation_text=t("dm.ann_small_large_branch", "Küçük / Büyük branş sınırı"))
     
     return fig
 
@@ -313,11 +593,11 @@ def create_rule_explanation_table():
         rec_text = " / ".join(rec_types)
         
         table_data.append({
-            "Kural #": idx + 1,
-            "Stres Aralığı": f"{stress_min:.0%} - {stress_max:.0%}",
-            "d/D Aralığı": f"{d_ratio_min:.0%} - {d_ratio_max:.0%}",
-            "Op. Tipi": op_type,
-            "Önerilen Fitting": rec_text,
+            t("dm.col_rule", "Kural #"): idx + 1,
+            t("dm.col_stress_range", "Stres Aralığı"): f"{stress_min:.0%} - {stress_max:.0%}",
+            t("dm.col_d_ratio_range", "d/D Aralığı"): f"{d_ratio_min:.0%} - {d_ratio_max:.0%}",
+            t("dm.col_op_type", "Op. Tipi"): op_type,
+            t("dm.col_recommended_fitting", "Önerilen Fitting"): rec_text,
         })
     
     return table_data
@@ -329,20 +609,36 @@ def create_fitting_comparison_table(recommendations):
     for rec in recommendations:
         fitting_types.add(rec.get("Type", ""))
     
+    priority_rank = {"Mandatory": 4, "Primary": 3, "Recommended": 2, "Alternative": 1}
+    priority_by_type = {}
+    for rec in recommendations:
+        rec_type = rec.get("Type", "")
+        rec_prio = rec.get("Priority", "")
+        if priority_rank.get(rec_prio, 0) >= priority_rank.get(priority_by_type.get(rec_type, ""), 0):
+            priority_by_type[rec_type] = rec_prio
+    prio_labels = {
+        "Mandatory": t("ux3.priority_mandatory", "Zorunlu"),
+        "Primary": t("ux3.priority_primary", "Birincil"),
+        "Recommended": t("ux3.priority_recommended", "Önerilen"),
+        "Alternative": t("ux3.priority_alternative", "Alternatif"),
+    }
+
     table_data = []
+    chars_map = _fitting_characteristics()
     
     for fitting_type in sorted(fitting_types):
-        if fitting_type not in FITTING_CHARACTERISTICS:
+        if fitting_type not in chars_map:
             continue
         
-        chars = FITTING_CHARACTERISTICS[fitting_type]
+        chars = chars_map[fitting_type]
         table_data.append({
-            "Fitting Tipi": fitting_type,
-            "Maliyet": chars["cost"],
-            "Fabrikasyon": chars["fabrication"],
-            "İnstallasyon": chars["installation"],
-            "Stres Aralığı": chars["stress_suitable"],
-            "d/D Aralığı": chars["d_ratio_suitable"],
+            t("dm.col_fitting_type", "Fitting Tipi"): fitting_type,
+            t("ux3.col_priority", "Öncelik"): prio_labels.get(priority_by_type.get(fitting_type, ""), "-"),
+            t("dm.col_cost", "Maliyet"): chars["cost"],
+            t("dm.col_fabrication", "Fabrikasyon"): chars["fabrication"],
+            t("dm.col_installation", "İnstallasyon"): chars["installation"],
+            t("dm.col_stress_range", "Stres Aralığı"): chars["stress_suitable"],
+            t("dm.col_d_ratio_range", "d/D Aralığı"): chars["d_ratio_suitable"],
         })
     
     return table_data
@@ -350,18 +646,19 @@ def create_fitting_comparison_table(recommendations):
 
 def get_fitting_details(fitting_type):
     """Fitting türünün detaylı bilgisini döndür."""
-    return FITTING_CHARACTERISTICS.get(fitting_type, {})
+    return _fitting_characteristics().get(fitting_type, {})
 
 
 def get_clause_details(clause_id):
     """ASME kloz numarasından detaylı bilgi döndür."""
     if not clause_id:
         return {}
-    if clause_id in ASME_CLAUSE_REFERENCES:
-        return ASME_CLAUSE_REFERENCES[clause_id]
+    refs = _clause_references()
+    if clause_id in refs:
+        return refs[clause_id]
     
     # Kısmi eşleşme kontrolü (örn. Para 831.4.2(h) -> 831.4.2(b))
-    for k, v in ASME_CLAUSE_REFERENCES.items():
+    for k, v in refs.items():
         if k in clause_id or clause_id in k:
             return v
     return {}
@@ -397,15 +694,35 @@ def extract_clause_ids(clause_trace):
     return list(dict.fromkeys(clause_ids))  # Benzersiz ve sıralı
 
 
+def get_clause_note(clause_trace, clause_id):
+    """Clause trace'teki bir kloz ID'sine ait ilk boş olmayan açıklama notunu döndür."""
+    for item in clause_trace or []:
+        if not isinstance(item, dict):
+            continue
+        raw_text = item.get("ref") or item.get("clause") or ""
+        if not raw_text:
+            continue
+        if " - " in raw_text:
+            candidate = raw_text.split(" - ")[0].strip()
+        else:
+            candidate = str(raw_text).strip()
+        clean_id = candidate.replace("Para", "").replace("Section", "").replace("Clause", "").strip()
+        if clean_id == clause_id:
+            note = item.get("note", "")
+            if note:
+                return note
+    return ""
+
+
 def format_clause_reference(clause_id):
     """Kloz referansını formatlanmış dictionary olarak döndür."""
     details = get_clause_details(clause_id)
     if not details:
         return {
             "id": clause_id,
-            "title": f"ASME B31.8 Standart Referansı ({clause_id})",
-            "description": f"ASME B31.8 standardı {clause_id} bölümü tasarım kuralları ve güvenlik gereklilikleri.",
-            "requirements": ["ASME B31.8 kloz şartlarına ve mühendislik şartnamesine uyulmalıdır."],
+            "title": t("dm.fallback_title", "ASME B31.8 Standart Referansı ({clause_id})", clause_id=clause_id),
+            "description": t("dm.fallback_description", "ASME B31.8 standardı {clause_id} bölümü tasarım kuralları ve güvenlik gereklilikleri.", clause_id=clause_id),
+            "requirements": [t("dm.fallback_requirements", "ASME B31.8 kloz şartlarına ve mühendislik şartnamesine uyulmalıdır.")],
         }
     
     return {

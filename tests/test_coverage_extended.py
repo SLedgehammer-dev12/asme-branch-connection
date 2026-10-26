@@ -213,15 +213,19 @@ class TestDecisionMatrixTraceBranches:
         branch = {"OD_mm": branch_od, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "ASTM A106", "Grade": "Grade B", "NPS": "10"}
         return eng.evaluate_decision_matrix(run, branch)
 
-    def test_high_stress_olet_trace_d_i_j(self):
+    def test_high_stress_small_branch_trace_c_d_e_j_k(self):
         res = self._dm(100.0, 114.3)  # stres > 0.5, küçük branş
         traces = " ".join(t.get("ref", "") for rec in res["Recommendations"] for t in rec.get("ClauseTrace", []))
-        assert "831.4.2(d)(i)(j)" in traces
+        for ref in ("831.4.2(c)", "831.4.2(d)", "831.4.2(e)", "831.4.2(j)", "831.4.2(k)"):
+            assert ref in traces
+        assert "831.4.2(i)" not in traces  # (i) yalnız orta stres bandında
 
-    def test_low_stress_trace_para_831_4_1(self):
+    def test_low_stress_trace_831_4_1_g_j_k(self):
         res = self._dm(20.0, 114.3)  # stres <= 0.2
         traces = " ".join(t.get("ref", "") for rec in res["Recommendations"] for t in rec.get("ClauseTrace", []))
-        assert "Para 831.4.1" in traces
+        assert "831.4.1" in traces
+        for ref in ("831.4.2(g)", "831.4.2(j)", "831.4.2(k)"):
+            assert ref in traces
 
     def test_full_encirclement_conservative_assumption(self):
         res = self._dm(40.0, 406.4)  # 0.2-0.5 stres, d_ratio > 0.5 -> PAD/WELDOLET rec
@@ -412,11 +416,13 @@ class TestHydrotestExtraBranches:
 
 class TestHydrotestFactorAndFabricated:
     def test_get_hydrotest_factor_by_class(self):
-        assert get_hydrotest_factor("Class 1, Division 1") == 1.10
+        assert get_hydrotest_factor("Class 1, Division 1") == 1.25
+        assert get_hydrotest_factor("Class 1, Division 2") == 1.25
         assert get_hydrotest_factor("Class 2") == 1.25
-        assert get_hydrotest_factor("Class 3") == 1.40
-        assert get_hydrotest_factor("Class 4") == 1.40
+        assert get_hydrotest_factor("Class 3") == 1.50
+        assert get_hydrotest_factor("Class 4") == 1.50
         assert get_hydrotest_factor(None) == 1.25
+        assert get_hydrotest_factor("Class 5") == 1.25  # bilinmeyen sınıf -> fallback
 
     def test_analyze_hydrotest_uses_class_factor(self):
         eng = PipelineExpertEngine(
@@ -428,7 +434,34 @@ class TestHydrotestFactorAndFabricated:
         run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
         branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "ASTM A106", "Grade": "Grade B", "NPS": "10"}
         res = eng.analyze(run, branch)
-        assert res["hydrotest"]["test_factor"] == 1.40
+        assert res["hydrotest"]["test_factor"] == 1.50
+
+    @pytest.mark.parametrize(
+        "location_class,expected_factor,expected_p_test_mpa",
+        [
+            ("Class 1, Division 2", 1.25, 8.75),
+            ("Class 2", 1.25, 8.75),
+            ("Class 3", 1.50, 10.5),
+            ("Class 4", 1.50, 10.5),
+        ],
+    )
+    def test_analyze_hydrotest_end_to_end_by_class(
+        self, location_class, expected_factor, expected_p_test_mpa
+    ):
+        # P_design = 7.0 MPa; test basıncı = P_design × konum sınıfı faktörü
+        # (ASME B31.8-2025 Table 841.3.2-1: Class 1/2 = 1.25, Class 3/4 = 1.50).
+        eng = PipelineExpertEngine(
+            P_val=7.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=1.0,
+            op_type="New Construction", weld_legs={"inner": 5.0, "outer": 5.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=240.0,
+            location_class=location_class,
+        )
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "ASTM A106", "Grade": "Grade B", "NPS": "10"}
+        res = eng.analyze(run, branch)
+
+        assert res["hydrotest"]["test_factor"] == expected_factor
+        assert res["hydrotest"]["P_test_MPa"] == pytest.approx(expected_p_test_mpa, abs=1e-9)
 
     def test_unreinforced_fabricated_large_ratio_warns(self):
         eng = PipelineExpertEngine(

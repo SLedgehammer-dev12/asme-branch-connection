@@ -230,10 +230,17 @@ class TestSIFAndCombinedStress:
         assert fab["ii"] > olet["ii"]
         assert fab["io"] > fab["ii"]
 
-    def test_sif_increases_with_branch_run_ratio(self):
+    def test_sif_independent_of_branch_run_ratio(self):
+        # Table E-1 SIF depends on run geometry/fitting only, not on branch size.
         small = compute_branch_sif(609.6, 12.8, 114.3, 6.0, "FABRICATED BRANCH")
         large = compute_branch_sif(609.6, 12.8, 406.4, 6.0, "FABRICATED BRANCH")
-        assert large["ii"] > small["ii"]
+        assert large["h"] == small["h"]
+        assert large["ii"] == small["ii"]
+        assert large["io"] == small["io"]
+
+    def test_olet_ii_equals_io(self):
+        olet = compute_branch_sif(609.6, 12.8, 273.0, 9.3, "WELDOLET")
+        assert olet["ii"] == olet["io"]
 
     def test_combined_stress_pass_and_fail(self):
         ok = evaluate_combined_stress(hoop_mpa=150.0, axial_mpa=20.0, bending_mpa=30.0, shear_mpa=10.0, sif_ii=1.5, sif_io=1.6, allowable_mpa=360.0)

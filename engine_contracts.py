@@ -29,6 +29,14 @@ class PipeSpecification:
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
         d["ID_mm"] = self.id_mm
+        # Geriye uyumlu uppercase anahtarlar (engine/fitting_database bunlari okur).
+        d["NPS"] = self.nps
+        d["OD_mm"] = self.od_mm
+        d["WT_mm"] = self.wt_mm
+        d["SMYS_MPa"] = self.smys_mpa
+        d["Standard"] = self.standard
+        d["Grade"] = self.grade
+        d["Seam_Type"] = self.seam_type
         return d
 
 
