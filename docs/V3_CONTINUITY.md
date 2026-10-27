@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX donguleri (2026-10-26, devam 7):
+
+1. What-If bolumune aciklama, oturum-notu ve TR/EN etiketler eklendi (`ux12.*`).
+2. Dogrulama: 625/625 PASSED; locale 399 anahtar TR/EN parite.
+
 Ek UX donguleri (2026-10-26, devam 6):
 
 1. JSON/logbook yuklemede "sayfayi yenileyin" adimi kaldirildi; girdiler otomatik uygulanip Step 1'e donuluyor (st.rerun).

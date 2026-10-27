@@ -995,30 +995,31 @@ def render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kw
         st.session_state.whatif_scenarios = []
 
     st.markdown("---")
-    st.subheader("🆚 What-If Senaryo Karşılaştırması")
+    st.subheader(t("ux12.title", "🆚 What-If Senaryo Karşılaştırması"))
+    st.caption(t("ux12.caption", "Farklı basınç, çap veya fitting senaryolarını ekleyip yan yana karşılaştırın; her sütun o senaryonun hesaplanmış sonucudur. Senaryolar yalnızca bu oturumda tutulur."))
 
     c_add, c_clear, _ = st.columns([1, 1, 4])
     with c_add:
-        if st.button("📌 Bu Senaryoyu Karşılaştırmaya Ekle", key="whatif_add"):
+        if st.button(t("ux12.add_btn", "📌 Bu Senaryoyu Karşılaştırmaya Ekle"), key="whatif_add"):
             label = f"{eng_kwargs.get('P_val', 0)} {eng_kwargs.get('P_unit', 'MPa')} | {run_data.get('NPS','?')}→{branch_data.get('NPS','?')} | {selected_fitting or '--'}"
             st.session_state.whatif_scenarios.append(
                 {"label": label, "result": ar}
             )
-            st.success("Eklendi!")
+            st.success(t("ux12.added", "Eklendi!"))
     with c_clear:
-        if st.button("🗑️ Temizle", key="whatif_clear"):
+        if st.button(t("ux12.clear_btn", "🗑️ Temizle"), key="whatif_clear"):
             st.session_state.whatif_scenarios = []
             st.rerun()
 
     scens = st.session_state.whatif_scenarios
     if scens:
-        st.caption(f"{len(scens)} senaryo karşılaştırılıyor.")
+        st.caption(t("ux12.count", "{n} senaryo karşılaştırılıyor.", n=len(scens)))
         for s in scens:
             st.caption(f"- {s['label']}")
         cmp = compare_scenarios([s["result"] for s in scens])
         rows = []
         for row in cmp["rows"]:
-            entry = {"Metrik": row["metrik"]}
+            entry = {t("ux12.metric_col", "Metrik"): row["metrik"]}
             for i, name in enumerate(cmp["names"]):
                 val = row.get(f"scenario_{i}")
                 if isinstance(val, float):
@@ -1027,4 +1028,4 @@ def render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kw
             rows.append(entry)
         st.dataframe(rows, width="stretch")
     else:
-        st.info("Henüz senaryo eklenmedi. Analiz sonuçlarını karşılaştırmak için ekleyin.")
+        st.info(t("ux12.empty", "Henüz senaryo eklenmedi. Analiz sonuçlarını karşılaştırmak için ekleyin."))
