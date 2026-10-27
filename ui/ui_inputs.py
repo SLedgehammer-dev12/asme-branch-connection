@@ -276,6 +276,8 @@ def render_pipe_inputs():
             "E": r_E,
         }
         st.caption(f"OD: {us.fmt_length(run_data['OD_mm'])} | WT: {us.fmt_length(run_data['WT_mm'], 3)} | SMYS: {us.fmt_stress(run_data['SMYS_MPa'], 0)} | E_h: {r_E:.2f}")
+        if abs(float(r_smys) - float(r_nominal_smys)) > 1e-6:
+            st.caption(t("ux11.smys_override", "SMYS katalog değerinden farklı: {val} (katalog {cat}).", val=us.fmt_stress(r_smys, 0), cat=us.fmt_stress(r_nominal_smys, 0)))
 
     with col_br:
         st.markdown(f"### {t('inputs.branch_header', 'Branşman (Branch)')}")
@@ -333,6 +335,8 @@ def render_pipe_inputs():
         st.caption(
             f"OD: {us.fmt_length(branch_data['OD_mm'])} | WT: {us.fmt_length(branch_data['WT_mm'], 3)} | SMYS: {us.fmt_stress(branch_data['SMYS_MPa'], 0)} | E_b: {b_E:.2f}"
         )
+        if abs(float(b_smys) - float(b_nominal_smys)) > 1e-6:
+            st.caption(t("ux11.smys_override", "SMYS katalog değerinden farklı: {val} (katalog {cat}).", val=us.fmt_stress(b_smys, 0), cat=us.fmt_stress(b_nominal_smys, 0)))
 
         st.divider()
         use_manual = st.checkbox(

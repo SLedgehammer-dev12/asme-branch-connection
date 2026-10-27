@@ -135,7 +135,10 @@ with st.sidebar:
                 st.error(" ".join(errors))
             else:
                 st.session_state.saved_inputs = sanitized
-                st.success("Girdiler yüklendi! Sayfayı yenileyin.")
+                st.session_state.step = 1
+                st.session_state.dm_results = None
+                st.session_state.analysis_results = None
+                st.rerun()
         except json.JSONDecodeError:
             st.error("Geçersiz JSON dosyası.")
 
@@ -166,7 +169,7 @@ with st.sidebar:
             st.session_state["d_hole_type"] = data["d_hole_type"]
         run_data = data.get("run_data", run_data)
         branch_data = data.get("branch_data", branch_data)
-        st.info("Yüklenen girdiler uygulandı.")
+        st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
 
     st.markdown("---")
     st.header(t("sidebar.logbook"))
@@ -205,7 +208,10 @@ with st.sidebar:
                             "run_data": entry.get("run_fitting_data"),
                             "branch_data": entry.get("branch_fitting_data"),
                         }
-                        st.info("Logbook girdileri yüklendi. Sayfayı yenileyin.")
+                        st.session_state.step = 1
+                        st.session_state.dm_results = None
+                        st.session_state.analysis_results = None
+                        st.rerun()
 
     # Logbook Actions
     col1, col2 = st.columns(2)

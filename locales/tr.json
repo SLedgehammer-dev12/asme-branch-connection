@@ -185,6 +185,8 @@
   "ux10.reset_btn": "🔄 Yeni Analiz Başlat",
   "ux10.edit_config": "⚙️ Bağlantı Yapılandırmasını Düzenle",
   "ux10.physical_config": "2. Fiziksel Bağlantı Yapılandırması",
+  "ux11.loaded": "Yüklenen girdiler uygulandı.",
+  "ux11.smys_override": "SMYS katalog değerinden farklı: {val} (katalog {cat}).",
   "recs.step1_complete": "✅ Adım 1 tamamlandı.",
   "recs.btn_back": "⬅️ Parametrelere Dön",
   "recs.warn_pressure_insufficient": "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR.",

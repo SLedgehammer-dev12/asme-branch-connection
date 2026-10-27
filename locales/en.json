@@ -185,6 +185,8 @@
   "ux10.reset_btn": "🔄 Start a New Analysis",
   "ux10.edit_config": "⚙️ Edit Connection Configuration",
   "ux10.physical_config": "2. Physical Connection Configuration",
+  "ux11.loaded": "Loaded inputs applied.",
+  "ux11.smys_override": "SMYS differs from catalog: {val} (catalog {cat}).",
   "recs.step1_complete": "✅ Step 1 completed.",
   "recs.btn_back": "⬅️ Back to Parameters",
   "recs.warn_pressure_insufficient": "⚠️ **Insufficient Pressure Strength (WARNING):** Run and/or branch net wall thickness is below the required Barlow thickness. Calculation continued for information only; design is NOT code compliant.",

@@ -52,6 +52,12 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX donguleri (2026-10-26, devam 6):
+
+1. JSON/logbook yuklemede "sayfayi yenileyin" adimi kaldirildi; girdiler otomatik uygulanip Step 1'e donuluyor (st.rerun).
+2. SMYS katalogdan farkliysa "ozel/derated" gostergesi eklendi.
+3. Dogrulama: 625/625 PASSED; locale 391 anahtar TR/EN parite.
+
 Ek i18n/netlik donguleri (2026-10-26, devam 5):
 
 1. Sonuc sekmeleri icin "ne gosterir" ipucu; rapor/PDF indirme butonlari ve basliklari, yeni analiz ve duzenleme etiketleri `ux10.*` ile i18n'lendi.
