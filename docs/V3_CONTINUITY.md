@@ -1,3 +1,10 @@
+Motor i18n tamamlandi (2026-10-26):
+
+1. `InputValidator`, hot-tap welding/flow, cutter, safe pressure, pressurized sleeve, sour service ve `compare_scenarios` metinleri TR/EN.
+2. UI `analyze`/DM/validator/sour cagrilarina `lang=get_language()` gecirildi.
+3. Diagramlara "olculer sematik ve mm cinsindendir" notu eklendi (tam imperial CAD olcekleme ayri refactor).
+4. Dogrulama: 641/641 PASSED.
+
 Kalanlarin kapatilmasi (2026-10-26):
 
 1. Extruded outlet SIF: Table E-1 (s.153) `h=(1+r0/r2)*(T/r2)` eklendi. Split-tee `3.8*T/r2`'nin standartta olmadigi PDF ile dogrulandi (heuristic olarak isaretli).

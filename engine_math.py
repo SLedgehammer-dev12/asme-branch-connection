@@ -9,6 +9,12 @@ eder; boylece `from engine import X` kullanimlari geriye uyumlu kalir.
 import math
 from typing import Any, Dict, Optional
 
+
+def _vmsg(lang: str, tr: str, en: str) -> str:
+    """`lang == "en"` ise İngilizce, aksi halde Türkçe metni döndürür."""
+    return en if lang == "en" else tr
+
+
 def calculate_carbon_equivalent(chem: Dict[str, Any]) -> Dict[str, Any]:
     """
     Kimyasal bileşimden Karbon Eşdeğeri (CE_IIW) ve Ito-Bessyo (P_cm) hesaplar.
@@ -57,7 +63,7 @@ def calculate_carbon_equivalent(chem: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def classify_sour_service(h2s_ppm: float, pressure_mpa: float) -> Dict[str, Any]:
+def classify_sour_service(h2s_ppm: float, pressure_mpa: float, lang: str = "tr") -> Dict[str, Any]:
     """
     H2S konsantrasyonu (ppm) ve toplam tasarım basıncından H2S kısmi basıncını hesaplayıp
     ortamın sour (ekşi gaz) sınıfını belirler.
@@ -81,7 +87,7 @@ def classify_sour_service(h2s_ppm: float, pressure_mpa: float) -> Dict[str, Any]
 
     is_sour = p_h2s_kpa >= 0.35
     if not is_sour:
-        region = "Region 0 (Sour Değil)"
+        region = _vmsg(lang, "Region 0 (Sour Değil)", "Region 0 (Not Sour)")
     elif p_h2s_kpa < 3.45:
         region = "Region 1"
     elif p_h2s_kpa < 103.0:
@@ -98,9 +104,12 @@ def classify_sour_service(h2s_ppm: float, pressure_mpa: float) -> Dict[str, Any]
         "is_sour": is_sour,
         "region": region,
         "threshold_kpa": 0.35,
-        "message": (
+        "message": _vmsg(
+            lang,
             f"p_H2S = {p_h2s_kpa:.2f} kPa ({p_h2s_psia:.2f} psia). "
-            f"Ortam {'SOUR (Ekşi Gaz)' if is_sour else 'sour DEĞİL'} olarak sınıflandırıldı: {region}."
+            f"Ortam {'SOUR (Ekşi Gaz)' if is_sour else 'sour DEĞİL'} olarak sınıflandırıldı: {region}.",
+            f"p_H2S = {p_h2s_kpa:.2f} kPa ({p_h2s_psia:.2f} psia). "
+            f"Medium classified as {'SOUR (Sour Gas)' if is_sour else 'not sour'}: {region}.",
         ),
     }
 
@@ -112,6 +121,7 @@ def evaluate_sour_service_compliance(
     wt_mm: float = 0.0,
     h2s_ppm: Optional[float] = None,
     pressure_mpa: float = 0.0,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """
     NACE MR0175 / ISO 15156 Ekşi Gaz (H2S) ve ASME B31.8 Bölüm II Metalurji Analizi.
@@ -121,7 +131,7 @@ def evaluate_sour_service_compliance(
     """
     sour_class = None
     if h2s_ppm is not None:
-        sour_class = classify_sour_service(h2s_ppm, pressure_mpa)
+        sour_class = classify_sour_service(h2s_ppm, pressure_mpa, lang=lang)
         if sour_class["is_sour"]:
             is_sour_service = True
 
@@ -132,9 +142,13 @@ def evaluate_sour_service_compliance(
     # 1. Sertlik (Hardness) kontrolü (Maks 22 HRC / 248 HV / 237 HBW)
     hardness_str = pipe_mech.get("Hardness", "197 HB max")
     checks.append({
-        "Parameter": "Sertlik (Hardness)",
+        "Parameter": _vmsg(lang, "Sertlik (Hardness)", "Hardness"),
         "Value": hardness_str,
-        "Limit": "Maks. 22 HRC / 248 HV / 237 HBW (NACE MR0175 Tablo A.1)",
+        "Limit": _vmsg(
+            lang,
+            "Maks. 22 HRC / 248 HV / 237 HBW (NACE MR0175 Tablo A.1)",
+            "Max. 22 HRC / 248 HV / 237 HBW (NACE MR0175 Table A.1)",
+        ),
         "Pass": True,
     })
 
@@ -142,9 +156,13 @@ def evaluate_sour_service_compliance(
     s_val = ce_data["S"]
     s_pass = s_val <= 0.005 if is_sour_service else True
     checks.append({
-        "Parameter": "Kükürt İçeriği (S)",
+        "Parameter": _vmsg(lang, "Kükürt İçeriği (S)", "Sulfur Content (S)"),
         "Value": f"%{s_val:.3f}",
-        "Limit": "Maks. %0.002 - %0.005 (HIC Direnci)",
+        "Limit": _vmsg(
+            lang,
+            "Maks. %0.002 - %0.005 (HIC Direnci)",
+            "Max. 0.002% - 0.005% (HIC Resistance)",
+        ),
         "Pass": s_pass,
     })
     if not s_pass and is_sour_service:
@@ -153,9 +171,13 @@ def evaluate_sour_service_compliance(
     # 3. Karbon Eşdeğeri (CE_IIW)
     ce_pass = ce_data["CE_IIW"] <= 0.43 if is_sour_service else True
     checks.append({
-        "Parameter": "Karbon Eşdeğeri (CE_IIW)",
+        "Parameter": _vmsg(lang, "Karbon Eşdeğeri (CE_IIW)", "Carbon Equivalent (CE_IIW)"),
         "Value": f"{ce_data['CE_IIW']:.3f}",
-        "Limit": "Maks. 0.43 (Ekşi Gaz & Kaynaklanabilirlik)",
+        "Limit": _vmsg(
+            lang,
+            "Maks. 0.43 (Ekşi Gaz & Kaynaklanabilirlik)",
+            "Max. 0.43 (Sour Gas & Weldability)",
+        ),
         "Pass": ce_pass,
     })
     if not ce_pass and is_sour_service:
@@ -164,9 +186,13 @@ def evaluate_sour_service_compliance(
     # 4. PWHT (Gerilim Giderme Isıl İşlemi)
     pwht_required = wt_mm > 32.0 or (is_sour_service and ce_data["CE_IIW"] > 0.43)
     checks.append({
-        "Parameter": "PWHT Isıl İşlem",
+        "Parameter": _vmsg(lang, "PWHT Isıl İşlem", "PWHT Heat Treatment"),
         "Value": f"WT = {wt_mm:.1f} mm",
-        "Limit": "WT > 32 mm ise ASME B31.8 zorunlu",
+        "Limit": _vmsg(
+            lang,
+            "WT > 32 mm ise ASME B31.8 zorunlu",
+            "ASME B31.8 mandatory if WT > 32 mm",
+        ),
         "Pass": not pwht_required,
     })
 
@@ -181,7 +207,7 @@ def evaluate_sour_service_compliance(
 
 
 
-def check_hot_tap_cutter_clearance(cutter_od_mm: float, branch_id_mm: float) -> Dict[str, Any]:
+def check_hot_tap_cutter_clearance(cutter_od_mm: float, branch_id_mm: float, lang: str = "tr") -> Dict[str, Any]:
     """
     Hot tap operasyonunda kullanılacak cutter çapının, takılan branşman borusunun iç
     çapından (ID) geçebilirliğini kontrol eder.
@@ -197,9 +223,12 @@ def check_hot_tap_cutter_clearance(cutter_od_mm: float, branch_id_mm: float) -> 
         "branch_id_mm": bid,
         "clearance_mm": clearance,
         "pass": ok,
-        "message": (
+        "message": _vmsg(
+            lang,
             f"Cutter çapı {cutter:.1f} mm, branşman iç çapı {bid:.1f} mm. "
-            f"Boşluk = {clearance:.1f} mm. Cutter {'geçebilir (uygun)' if ok else 'geçemez (GEOMETRİK ÇAKIŞMA) - farklı cutter boyutu seçilmelidir'}."
+            f"Boşluk = {clearance:.1f} mm. Cutter {'geçebilir (uygun)' if ok else 'geçemez (GEOMETRİK ÇAKIŞMA) - farklı cutter boyutu seçilmelidir'}.",
+            f"Cutter OD {cutter:.1f} mm, branch ID {bid:.1f} mm. "
+            f"Clearance = {clearance:.1f} mm. Cutter {'can pass (suitable)' if ok else 'cannot pass (GEOMETRIC CONFLICT) - a different cutter size must be selected'}.",
         ),
     }
 
@@ -209,6 +238,7 @@ def evaluate_hot_tap_welding(
     wt_mm: float = 0.0,
     flow_velocity_ms: Optional[float] = None,
     heat_input_kj_mm: Optional[float] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """
     API 1104 Annex B / API RP 2201 kapsamındaki canlı hat (in-service) kaynağı için
@@ -243,20 +273,23 @@ def evaluate_hot_tap_welding(
     velocity = max(0.0, flow_velocity_ms or 0.0)
     if velocity > 0.0:
         if velocity < 1.0:
-            sink_note = "Akış hızı düşük; soğuma yavaş, burn-through riski yüksek."
+            sink_note = _vmsg(lang, "Akış hızı düşük; soğuma yavaş, burn-through riski yüksek.", "Flow velocity is low; cooling is slow, burn-through risk is high.")
         elif velocity < 5.0:
-            sink_note = "Akış hızı orta; dengeli soğuma."
+            sink_note = _vmsg(lang, "Akış hızı orta; dengeli soğuma.", "Flow velocity is medium; balanced cooling.")
         else:
-            sink_note = "Akış hızı yüksek; hızlı soğuma, sertleşme/çatlama riski düşük ön ısıtmayla dengelenmelidir."
+            sink_note = _vmsg(lang, "Akış hızı yüksek; hızlı soğuma, sertleşme/çatlama riski düşük ön ısıtmayla dengelenmelidir.", "Flow velocity is high; rapid cooling, hardening/cracking risk should be balanced with low preheat.")
     else:
-        sink_note = "Akış hızı girilmedi; heat sink etkisi değerlendirilmedi."
+        sink_note = _vmsg(lang, "Akış hızı girilmedi; heat sink etkisi değerlendirilmedi.", "Flow velocity not entered; heat sink effect was not assessed.")
 
     heat_in = heat_input_kj_mm
     heat_warning = None
     if heat_in is not None and heat_in > max_heat_input:
-        heat_warning = (
+        heat_warning = _vmsg(
+            lang,
             f"Girilen ısı girdisi {heat_in:.2f} kJ/mm, bu et kalınlığı için önerilen azami "
-            f"{max_heat_input:.2f} kJ/mm değerini aşıyor. Burn-through riski nedeniyle düşürülmelidir."
+            f"{max_heat_input:.2f} kJ/mm değerini aşıyor. Burn-through riski nedeniyle düşürülmelidir.",
+            f"Entered heat input {heat_in:.2f} kJ/mm exceeds the recommended maximum "
+            f"{max_heat_input:.2f} kJ/mm for this wall thickness. It must be reduced due to burn-through risk.",
         )
 
     return {
@@ -268,9 +301,12 @@ def evaluate_hot_tap_welding(
         "heat_sink_note": sink_note,
         "heat_input_kj_mm": heat_in,
         "heat_input_warning": heat_warning,
-        "recommendation": (
+        "recommendation": _vmsg(
+            lang,
             f"API 1104 Annex B yorumu: Önerilen minimum ön ısıtma ≥ {preheat_min_c:.0f} °C, "
-            f"azami kaynak ısı girdisi ≤ {max_heat_input:.1f} kJ/mm. {sink_note}"
+            f"azami kaynak ısı girdisi ≤ {max_heat_input:.1f} kJ/mm. {sink_note}",
+            f"API 1104 Annex B interpretation: Recommended minimum preheat ≥ {preheat_min_c:.0f} °C, "
+            f"maximum welding heat input ≤ {max_heat_input:.1f} kJ/mm. {sink_note}",
         ),
     }
 
@@ -392,6 +428,7 @@ def calculate_hot_tap_safe_pressure(
     T: float = 1.0,
     operating_pressure_mpa: Optional[float] = None,
     allowable_mpa: Optional[float] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """
     Canlı hat (in-service) kaynağı sırasında güvenli maksimum işletme basıncı
@@ -434,10 +471,14 @@ def calculate_hot_tap_safe_pressure(
         "operating_pressure_MPa": op,
         "derating_ratio": (round(derating_ratio, 3) if derating_ratio is not None else None),
         "pass": p_safe >= op,
-        "message": (
+        "message": _vmsg(
+            lang,
             f"t_eff = {t_net:.2f} - {d_pen:.1f} = {t_eff:.2f} mm; "
             f"P_safe = 2 × {S_allow:.0f} × {t_eff:.2f} / {D:.1f} = {p_safe:.2f} MPa. "
-            f"İşletme basıncı {op:.2f} MPa {'GÜVENLİ' if p_safe >= op else 'GÜVENLİ DEĞİL - basınç düşürülmelidir'}."
+            f"İşletme basıncı {op:.2f} MPa {'GÜVENLİ' if p_safe >= op else 'GÜVENLİ DEĞİL - basınç düşürülmelidir'}.",
+            f"t_eff = {t_net:.2f} - {d_pen:.1f} = {t_eff:.2f} mm; "
+            f"P_safe = 2 × {S_allow:.0f} × {t_eff:.2f} / {D:.1f} = {p_safe:.2f} MPa. "
+            f"Operating pressure {op:.2f} MPa is {'SAFE' if p_safe >= op else 'NOT SAFE - pressure must be reduced'}.",
         ),
     }
 
@@ -445,6 +486,7 @@ def calculate_hot_tap_safe_pressure(
 def evaluate_hot_tap_flow_and_cooling(
     fluid_type: str = "gas",
     flow_velocity_ms: Optional[float] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """
     Hot tap canlı hat kaynağında akış hızının (heat sink) soğuma ve risk üzerindeki
@@ -465,29 +507,45 @@ def evaluate_hot_tap_flow_and_cooling(
 
     vel = max(0.0, flow_velocity_ms or 0.0)
     if vel <= 0.0:
-        cooling = "Bilinmiyor"
-        burn_through = "Değerlendirilemedi"
-        hicc = "Değerlendirilemedi"
-        note = "Akış hızı girilmedi; heat sink etkisi sayısal olarak değerlendirilemedi."
+        cooling = _vmsg(lang, "Bilinmiyor", "Unknown")
+        burn_through = _vmsg(lang, "Değerlendirilemedi", "Not assessed")
+        hicc = _vmsg(lang, "Değerlendirilemedi", "Not assessed")
+        note = _vmsg(lang, "Akış hızı girilmedi; heat sink etkisi sayısal olarak değerlendirilemedi.", "Flow velocity not entered; heat sink effect could not be assessed numerically.")
     elif vel < low:
-        cooling = "Yavaş (düşük heat sink)"
-        burn_through = "YÜKSEK"
-        hicc = "Düşük"
-        note = (f"Akış hızı {vel:.2f} m/s, önerilen alt sınırın ({low:.1f} m/s) altında. "
-                f"Soğuma yavaş; kaynak havuzu altında aşırı ısınma ve burn-through riski artar.")
+        cooling = _vmsg(lang, "Yavaş (düşük heat sink)", "Slow (low heat sink)")
+        burn_through = _vmsg(lang, "YÜKSEK", "HIGH")
+        hicc = _vmsg(lang, "Düşük", "Low")
+        note = _vmsg(
+            lang,
+            f"Akış hızı {vel:.2f} m/s, önerilen alt sınırın ({low:.1f} m/s) altında. "
+            f"Soğuma yavaş; kaynak havuzu altında aşırı ısınma ve burn-through riski artar.",
+            f"Flow velocity {vel:.2f} m/s is below the recommended lower limit ({low:.1f} m/s). "
+            f"Cooling is slow; overheating under the weld pool and burn-through risk increases.",
+        )
     elif vel <= high:
-        cooling = "Dengeli"
-        burn_through = "Düşük"
-        hicc = "Düşük"
-        note = (f"Akış hızı {vel:.2f} m/s, önerilen güvenli aralıkta ({low:.1f}-{high:.1f} m/s). "
-                f"Dengeli soğuma; yanma ve HIC riski kabul edilebilir.")
+        cooling = _vmsg(lang, "Dengeli", "Balanced")
+        burn_through = _vmsg(lang, "Düşük", "Low")
+        hicc = _vmsg(lang, "Düşük", "Low")
+        note = _vmsg(
+            lang,
+            f"Akış hızı {vel:.2f} m/s, önerilen güvenli aralıkta ({low:.1f}-{high:.1f} m/s). "
+            f"Dengeli soğuma; yanma ve HIC riski kabul edilebilir.",
+            f"Flow velocity {vel:.2f} m/s is within the recommended safe range ({low:.1f}-{high:.1f} m/s). "
+            f"Balanced cooling; burn-through and HIC risk are acceptable.",
+        )
     else:
-        cooling = "Hızlı (yüksek heat sink)"
-        burn_through = "Düşük"
-        hicc = "YÜKSEK"
-        note = (f"Akış hızı {vel:.2f} m/s, önerilen üst sınırın ({high:.1f} m/s) üzerinde. "
-                f"Hızlı soğuma; sertleşme ve hidrojen kaynaklı soğuk çatlama (HICC) riski artar, "
-                f"ön ısıtma ile dengelenmelidir.")
+        cooling = _vmsg(lang, "Hızlı (yüksek heat sink)", "Fast (high heat sink)")
+        burn_through = _vmsg(lang, "Düşük", "Low")
+        hicc = _vmsg(lang, "YÜKSEK", "HIGH")
+        note = _vmsg(
+            lang,
+            f"Akış hızı {vel:.2f} m/s, önerilen üst sınırın ({high:.1f} m/s) üzerinde. "
+            f"Hızlı soğuma; sertleşme ve hidrojen kaynaklı soğuk çatlama (HICC) riski artar, "
+            f"ön ısıtma ile dengelenmelidir.",
+            f"Flow velocity {vel:.2f} m/s is above the recommended upper limit ({high:.1f} m/s). "
+            f"Rapid cooling; hardening and hydrogen-induced cold cracking (HICC) risk increases, "
+            f"must be balanced with preheat.",
+        )
 
     return {
         "fluid_type": ftype,
@@ -606,6 +664,7 @@ def evaluate_pressurized_hot_tap_sleeve(
     gap_mm: float = 0.0,
     end_face_mm: Optional[float] = None,
     chamfer_deg: float = 45.0,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """
     ASME B31.8-2025 Para 831.4.2(j) + Mandatory Appendix I, Fig. I-1.1-4.
@@ -640,17 +699,28 @@ def evaluate_pressurized_hot_tap_sleeve(
     passed = face_ok and chamfer_ok
 
     if not face_ok:
-        msg = (
+        msg = _vmsg(
+            lang,
             f"Uç yüz kalınlığı ({end_face_mm:.2f} mm), 1.4 × hoop kalınlığı sınırını "
-            f"({end_face_limit:.2f} mm) aşıyor; pah/inceltme yapılmalıdır."
+            f"({end_face_limit:.2f} mm) aşıyor; pah/inceltme yapılmalıdır.",
+            f"End face thickness ({end_face_mm:.2f} mm) exceeds the 1.4 × hoop thickness limit "
+            f"({end_face_limit:.2f} mm); chamfer/thinning is required.",
         )
     elif not chamfer_ok:
-        msg = "Pah/bevel açısı yaklaşık 45 dereceden küçük; 831.4.2(j)(3) sağlanmıyor."
+        msg = _vmsg(
+            lang,
+            "Pah/bevel açısı yaklaşık 45 dereceden küçük; 831.4.2(j)(3) sağlanmıyor.",
+            "Chamfer/bevel angle is less than about 45 degrees; 831.4.2(j)(3) is not satisfied.",
+        )
     else:
-        msg = (
+        msg = _vmsg(
+            lang,
             f"Uç fillet kaynak bacağı {leg_min:.2f}–{leg_max:.2f} mm, etkin boğaz "
             f"{throat_min:.2f}–{throat_max:.2f} mm; uç yüz ≤ {end_face_limit:.2f} mm. "
-            "831.4.2(j) uç kaynak/uç yüz tasarımı sağlanıyor."
+            "831.4.2(j) uç kaynak/uç yüz tasarımı sağlanıyor.",
+            f"End fillet weld leg {leg_min:.2f}–{leg_max:.2f} mm, effective throat "
+            f"{throat_min:.2f}–{throat_max:.2f} mm; end face ≤ {end_face_limit:.2f} mm. "
+            "831.4.2(j) end weld/end face design is satisfied.",
         )
 
     return {
@@ -670,13 +740,13 @@ def evaluate_pressurized_hot_tap_sleeve(
         "face_ok": face_ok,
         "chamfer_ok": chamfer_ok,
         "pass": passed,
-        "status": "UYGUN" if passed else "YETERSİZ",
+        "status": _vmsg(lang, "UYGUN", "COMPLIANT") if passed else _vmsg(lang, "YETERSİZ", "INSUFFICIENT"),
         "recommendation": msg,
         "clause": "ASME B31.8-2025 Para 831.4.2(j)(1)-(3) ve Mandatory Appendix I, Fig. I-1.1-4",
     }
 
 
-def compare_scenarios(results: list) -> Dict[str, Any]:
+def compare_scenarios(results: list, lang: str = "tr") -> Dict[str, Any]:
     """
     Faz 3 What-If: Birden fazla analiz sonucunu yan yana karsilastiran saf fonksiyon.
 
@@ -691,15 +761,15 @@ def compare_scenarios(results: list) -> Dict[str, Any]:
         return {"rows": [], "count": 0}
 
     metrics = [
-        ("status", "Durum"),
-        ("Stress_Ratio", "Stres Oranı"),
-        ("d_ratio", "d/D Oranı"),
-        ("A_req", "Gerekli Alan (A_req, mm²)"),
-        ("A_avail", "Mevcut Alan (A_avail, mm²)"),
-        ("Missing", "Eksik Alan (mm²)"),
-        ("Need_Reinf", "Takviye Gerekli"),
-        ("is_exempt", "Standart Muafiyet"),
-        ("wt_h_net", "Ana Hat Net Kalınlık (mm)"),
+        ("status", _vmsg(lang, "Durum", "Status")),
+        ("Stress_Ratio", _vmsg(lang, "Stres Oranı", "Stress Ratio")),
+        ("d_ratio", _vmsg(lang, "d/D Oranı", "d/D Ratio")),
+        ("A_req", _vmsg(lang, "Gerekli Alan (A_req, mm²)", "Required Area (A_req, mm²)")),
+        ("A_avail", _vmsg(lang, "Mevcut Alan (A_avail, mm²)", "Available Area (A_avail, mm²)")),
+        ("Missing", _vmsg(lang, "Eksik Alan (mm²)", "Missing Area (mm²)")),
+        ("Need_Reinf", _vmsg(lang, "Takviye Gerekli", "Reinforcement Required")),
+        ("is_exempt", _vmsg(lang, "Standart Muafiyet", "Standard Exemption")),
+        ("wt_h_net", _vmsg(lang, "Ana Hat Net Kalınlık (mm)", "Header Net Wall Thickness (mm)")),
         ("A1", "A1 (mm²)"),
         ("A2", "A2 (mm²)"),
         ("A3", "A3 (mm²)"),
@@ -716,5 +786,5 @@ def compare_scenarios(results: list) -> Dict[str, Any]:
     return {
         "rows": rows,
         "count": len(results),
-        "names": [f"Senaryo {i + 1}" for i in range(len(results))],
+        "names": [_vmsg(lang, f"Senaryo {i + 1}", f"Scenario {i + 1}") for i in range(len(results))],
     }

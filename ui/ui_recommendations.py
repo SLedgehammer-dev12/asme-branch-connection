@@ -56,7 +56,8 @@ def render_step1_recommendations(
             P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
             run_data=run_data, branch_data=branch_data,
             mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg
+            branch_angle_deg=branch_angle_deg,
+            lang=get_language()
         )
 
         for warning_text in val_warnings:
@@ -163,7 +164,8 @@ def render_step2_recommendations(
         P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
         run_data=run_data, branch_data=branch_data,
         mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-        branch_angle_deg=branch_angle_deg
+        branch_angle_deg=branch_angle_deg,
+        lang=get_language()
     )
 
     if val_errors:

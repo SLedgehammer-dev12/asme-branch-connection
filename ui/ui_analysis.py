@@ -536,6 +536,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         sour_res = evaluate_sour_service_compliance(
             pipe_chem, pipe_mech, is_sour_service=is_sour, wt_mm=ar["wt_h_net"],
             h2s_ppm=h2s_ppm, pressure_mpa=ar.get("P_MPa", 0.0),
+            lang=get_language(),
         )
         sour_class = sour_res.get("sour_class")
         with h2s_note:
@@ -1018,7 +1019,7 @@ def render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kw
         st.caption(t("ux12.count", "{n} senaryo karşılaştırılıyor.", n=len(scens)))
         for s in scens:
             st.caption(f"- {s['label']}")
-        cmp = compare_scenarios([s["result"] for s in scens])
+        cmp = compare_scenarios([s["result"] for s in scens], lang=get_language())
         rows = []
         for row in cmp["rows"]:
             entry = {t("ux12.metric_col", "Metrik"): row["metrik"]}

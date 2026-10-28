@@ -879,6 +879,11 @@ def evaluate_hydrotest_pressure(
 # =============================================================================
 # GİRDİ DOĞRULAMA
 # =============================================================================
+def _vmsg(lang: str, tr: str, en: str) -> str:
+    """`lang == "en"` ise İngilizce, aksi halde Türkçe doğrulama mesajını döndürür."""
+    return en if lang == "en" else tr
+
+
 class InputValidator:
     """Tüm girdilerin fiziksel ve mühendislik geçerliliğini kontrol eder."""
 
@@ -909,6 +914,7 @@ class InputValidator:
         mill_tol_percent: float = 12.5,
         thickness_basis: str = "nominal",
         branch_angle_deg: float = 90.0,
+        lang: str = "tr",
     ) -> Tuple[List[str], List[str]]:
         """
         Hataları ve uyarıları döndürür.
@@ -920,40 +926,40 @@ class InputValidator:
         # Basınç
         P_val_f = InputValidator._finite_float(P_val)
         if P_val_f is None:
-            errors.append("Basınç değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Basınç değeri geçersiz (NaN/sonsuz).", "Pressure value is invalid (NaN/infinite)."))
         elif P_val_f <= 0:
-            errors.append("Basınç değeri sıfır veya negatif olamaz.")
+            errors.append(_vmsg(lang, "Basınç değeri sıfır veya negatif olamaz.", "Pressure value cannot be zero or negative."))
 
         # Faktörler
         F_f = InputValidator._finite_float(F)
         if F_f is None:
-            errors.append("Design Factor (F) değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Design Factor (F) değeri geçersiz (NaN/sonsuz).", "Design Factor (F) value is invalid (NaN/infinite)."))
         elif not (0 < F_f <= 1.0):
-            errors.append(f"Design Factor (F={F}) 0-1 aralığında olmalıdır.")
+            errors.append(_vmsg(lang, f"Design Factor (F={F}) 0-1 aralığında olmalıdır.", f"Design Factor (F={F}) must be in the 0-1 range."))
         E_f = InputValidator._finite_float(E)
         if E_f is None:
-            errors.append("Joint Factor (E) değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Joint Factor (E) değeri geçersiz (NaN/sonsuz).", "Joint Factor (E) value is invalid (NaN/infinite)."))
         elif not (0 < E_f <= 1.0):
-            errors.append(f"Joint Factor (E={E}) 0-1 aralığında olmalıdır.")
+            errors.append(_vmsg(lang, f"Joint Factor (E={E}) 0-1 aralığında olmalıdır.", f"Joint Factor (E={E}) must be in the 0-1 range."))
         T_f = InputValidator._finite_float(T)
         if T_f is None:
-            errors.append("Temperature Factor (T) değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Temperature Factor (T) değeri geçersiz (NaN/sonsuz).", "Temperature Factor (T) value is invalid (NaN/infinite)."))
         elif not (0 < T_f <= 1.0):
-            errors.append(f"Temperature Factor (T={T}) 0-1 aralığında olmalıdır.")
+            errors.append(_vmsg(lang, f"Temperature Factor (T={T}) 0-1 aralığında olmalıdır.", f"Temperature Factor (T={T}) must be in the 0-1 range."))
 
         # Korozyon payı
         CA_mm_f = InputValidator._finite_float(CA_mm)
         if CA_mm_f is None:
-            errors.append("Korozyon payı geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Korozyon payı geçersiz (NaN/sonsuz).", "Corrosion allowance is invalid (NaN/infinite)."))
         elif CA_mm_f < 0:
-            errors.append("Korozyon payı negatif olamaz.")
+            errors.append(_vmsg(lang, "Korozyon payı negatif olamaz.", "Corrosion allowance cannot be negative."))
 
         # Hadde toleransı
         mill_tol_f = InputValidator._finite_float(mill_tol_percent)
         if mill_tol_f is None:
-            errors.append("Hadde toleransı değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Hadde toleransı değeri geçersiz (NaN/sonsuz).", "Mill tolerance value is invalid (NaN/infinite)."))
         elif not (0 <= mill_tol_f < 100):
-            errors.append(f"Hadde toleransı (%{mill_tol_percent}) 0-100 aralığında olmalıdır.")
+            errors.append(_vmsg(lang, f"Hadde toleransı (%{mill_tol_percent}) 0-100 aralığında olmalıdır.", f"Mill tolerance (%{mill_tol_percent}) must be in the 0-100 range."))
 
         # Boru verileri (NaN/sonsuz ve sayısal olmayan değerlerde çökme önlenir)
         run_od = InputValidator._dict_finite_float(run_data, "OD_mm")
@@ -964,35 +970,35 @@ class InputValidator:
         branch_smys = InputValidator._dict_finite_float(branch_data, "SMYS_MPa")
 
         if run_od is None:
-            errors.append("Ana hat dış çapı (OD) geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Ana hat dış çapı (OD) geçersiz (NaN/sonsuz).", "Main line outside diameter (OD) is invalid (NaN/infinite)."))
         elif run_od <= 0:
-            errors.append("Ana hat dış çapı (OD) sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Ana hat dış çapı (OD) sıfır veya negatif.", "Main line outside diameter (OD) is zero or negative."))
         if run_wt is None:
-            errors.append("Ana hat et kalınlığı (WT) geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Ana hat et kalınlığı (WT) geçersiz (NaN/sonsuz).", "Main line wall thickness (WT) is invalid (NaN/infinite)."))
         elif run_wt <= 0:
-            errors.append("Ana hat et kalınlığı (WT) sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Ana hat et kalınlığı (WT) sıfır veya negatif.", "Main line wall thickness (WT) is zero or negative."))
         if branch_od is None:
-            errors.append("Branşman dış çapı (OD) geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Branşman dış çapı (OD) geçersiz (NaN/sonsuz).", "Branch outside diameter (OD) is invalid (NaN/infinite)."))
         elif branch_od <= 0:
-            errors.append("Branşman dış çapı (OD) sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Branşman dış çapı (OD) sıfır veya negatif.", "Branch outside diameter (OD) is zero or negative."))
         if branch_wt is None:
-            errors.append("Branşman et kalınlığı (WT) geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Branşman et kalınlığı (WT) geçersiz (NaN/sonsuz).", "Branch wall thickness (WT) is invalid (NaN/infinite)."))
         elif branch_wt <= 0:
-            errors.append("Branşman et kalınlığı (WT) sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Branşman et kalınlığı (WT) sıfır veya negatif.", "Branch wall thickness (WT) is zero or negative."))
 
         # Çap kontrolü (yalnızca her iki değer de geçerli sayısal ise)
         if run_od is not None and branch_od is not None and branch_od > run_od:
-            errors.append("Branşman çapı ana hattan büyük olamaz!")
+            errors.append(_vmsg(lang, "Branşman çapı ana hattan büyük olamaz!", "Branch diameter cannot be larger than the main line!"))
 
         # SMYS kontrolü
         if run_smys is None:
-            errors.append("Ana hat SMYS değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Ana hat SMYS değeri geçersiz (NaN/sonsuz).", "Main line SMYS value is invalid (NaN/infinite)."))
         elif run_smys <= 0:
-            errors.append("Ana hat SMYS değeri sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Ana hat SMYS değeri sıfır veya negatif.", "Main line SMYS value is zero or negative."))
         if branch_smys is None:
-            errors.append("Branşman SMYS değeri geçersiz (NaN/sonsuz).")
+            errors.append(_vmsg(lang, "Branşman SMYS değeri geçersiz (NaN/sonsuz).", "Branch SMYS value is invalid (NaN/infinite)."))
         elif branch_smys <= 0:
-            errors.append("Branşman SMYS değeri sıfır veya negatif.")
+            errors.append(_vmsg(lang, "Branşman SMYS değeri sıfır veya negatif.", "Branch SMYS value is zero or negative."))
 
         # Net kalınlık uyarıları (yalnızca ilgili girdiler geçerliyse değerlendirilir)
         if run_wt is not None and branch_wt is not None and CA_mm_f is not None:
@@ -1006,25 +1012,36 @@ class InputValidator:
                 wt_b_net = branch_wt - CA_mm_f
 
             if wt_h_net <= 0:
-                errors.append(f"Ana hat et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
+                errors.append(_vmsg(lang, f"Ana hat et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!", f"Main line wall thickness ({thickness_basis} basis) is insufficient for the corrosion allowance!"))
             if wt_b_net <= 0:
-                errors.append(f"Branşman et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!")
+                errors.append(_vmsg(lang, f"Branşman et kalınlığı ({thickness_basis} bazda) korozyon payı için yetersiz!", f"Branch wall thickness ({thickness_basis} basis) is insufficient for the corrosion allowance!"))
 
             # Uyarılar
             if CA_mm_f > run_wt * 0.3:
-                warnings.append("Korozyon payı ana hat et kalınlığının %30'unu aşıyor — kontrol edin.")
+                warnings.append(_vmsg(lang, "Korozyon payı ana hat et kalınlığının %30'unu aşıyor — kontrol edin.", "Corrosion allowance exceeds 30% of the main line wall thickness — check."))
 
         # ASME B31.8 841.1.9 Fabricated Assemblies F Factor Check
         if F_f is not None and F_f > 0.60:
             warnings.append(
-                f"ASME B31.8 Para 841.1.9 uyarısı: Branşman/Fabricated assembly "
-                f"imalatlarında F={F} değeri yüksek olabilir (Genelde Class 1 & 2 "
-                f"için maks 0.60, Class 3 & 4 için maks 0.50 kullanılır)."
+                _vmsg(
+                    lang,
+                    f"ASME B31.8 Para 841.1.9 uyarısı: Branşman/Fabricated assembly "
+                    f"imalatlarında F={F} değeri yüksek olabilir (Genelde Class 1 & 2 "
+                    f"için maks 0.60, Class 3 & 4 için maks 0.50 kullanılır).",
+                    f"ASME B31.8 Para 841.1.9 warning: For branch/fabricated assembly "
+                    f"manufacture, F={F} may be high (typically max 0.60 for Class 1 & 2, "
+                    f"max 0.50 for Class 3 & 4).",
+                )
             )
         elif F_f is not None and F_f > 0.50:
             warnings.append(
-                f"ASME B31.8 Para 841.1.9 uyarısı: F={F}. Eğer tesisiniz Class 3 "
-                f"veya 4 ise branşman imalatında F faktörü maks 0.50 olmalıdır."
+                _vmsg(
+                    lang,
+                    f"ASME B31.8 Para 841.1.9 uyarısı: F={F}. Eğer tesisiniz Class 3 "
+                    f"veya 4 ise branşman imalatında F faktörü maks 0.50 olmalıdır.",
+                    f"ASME B31.8 Para 841.1.9 warning: F={F}. If your facility is Class 3 "
+                    f"or 4, the F factor for branch fabrication must be max 0.50.",
+                )
             )
 
         return errors, warnings
@@ -2229,6 +2246,7 @@ class PipelineExpertEngine:
                 ce_iiw=ce_iiw,
                 wt_mm=wt_h_net,
                 flow_velocity_ms=self.hot_tap_flow_ms,
+                lang=self.lang,
             )
             self._add_message(
                 "info",
@@ -2257,6 +2275,7 @@ class PipelineExpertEngine:
                 F=self.F,
                 T=self.T,
                 operating_pressure_mpa=self.P_MPa,
+                lang=self.lang,
             )
             self._add_message(
                 "info",
@@ -2289,6 +2308,7 @@ class PipelineExpertEngine:
             flow_assessment = evaluate_hot_tap_flow_and_cooling(
                 fluid_type=self.hot_tap_fluid,
                 flow_velocity_ms=self.hot_tap_flow_ms,
+                lang=self.lang,
             )
             self._add_message(
                 "info",
@@ -2353,6 +2373,7 @@ class PipelineExpertEngine:
                     E=self.E,
                     T=self.T,
                     gap_mm=0.0,
+                    lang=self.lang,
                 )
                 self._add_message(
                     "info" if hot_tap_sleeve["pass"] else "warning",
