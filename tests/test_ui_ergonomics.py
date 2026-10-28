@@ -37,20 +37,24 @@ class TestUnitSystemFormatters:
 
 
 class TestStateMachineSeparation:
-    def test_app_py_step2_does_not_render_analysis_results(self):
+    def test_app_py_section2_does_not_render_analysis_results(self):
         with open("app.py", "r", encoding="utf-8") as f:
             content = f.read()
 
-        # Isolate the step 2 block
-        step2_match = re.search(r"elif st\.session_state\.step == 2:(.*?)elif st\.session_state\.step == 3:", content, re.DOTALL)
-        assert step2_match is not None, "Step 2 block not found in app.py"
-        step2_code = step2_match.group(1)
+        # Single-page layout: Section 2 (decision matrix + fitting) renders the
+        # fitting form but never the final analysis results (those live in Section 3).
+        section2_match = re.search(
+            r"if st\.session_state\.dm_results is not None:(.*?)else:",
+            content, re.DOTALL,
+        )
+        assert section2_match is not None, "Section 2 (dm_results) block not found in app.py"
+        section2_code = section2_match.group(1)
 
-        # Confirm render_analysis_results is NOT called inside step 2
-        assert "render_analysis_results(" not in step2_code, "render_analysis_results should not be rendered inside Step 2"
+        # Confirm render_analysis_results is NOT called inside section 2
+        assert "render_analysis_results(" not in section2_code, "render_analysis_results should not be rendered inside Section 2"
 
-        # Confirm render_fitting_analysis IS called inside step 2
-        assert "render_fitting_analysis(" in step2_code, "render_fitting_analysis must be rendered inside Step 2"
+        # Confirm render_fitting_analysis IS called inside section 2
+        assert "render_fitting_analysis(" in section2_code, "render_fitting_analysis must be rendered inside Section 2"
 
 
 class TestSmysOverrideEngineIntegration:

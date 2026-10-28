@@ -4,6 +4,7 @@
   "app.step2_header": "Adım 2: Fitting Seçimi ve Kaynak/Pad Konfigürasyonu",
   "app.step3_header": "✅ Adım 3: Sonuçlar ve Raporlama",
   "app.step3_caption": "Alan telafisi ve güvenlik sonuçlarını inceleyin; 2D/3D görselleri ve hesaplama raporlarını indirin.",
+  "app.reset_recalc": "Hesaplamayı sıfırla",
   "ux1.step1_caption": "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın.",
   "ux1.step2_caption": "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın.",
   "ux1.f_help": "F, Barlow et kalınlığını doğrudan ölçekler (F arttıkça gerekli et kalınlığı azalır); konum sınıfı ve tesis tipi üst sınırı belirler.",
@@ -412,6 +413,7 @@
   "ux4.diag_2d_caption": "Bu görsel kesit geometrisini ve A1-A4 takviye bölgelerini gösterir; ölçüler şematik ve mm cinsindendir, imalat öncesi üretici çizimiyle doğrulayın.",
   "ux4.diag_3d_caption": "Bu model boru/branşman geometrisini ve fitting yerleşimini gösterir; ölçüler şematik ve mm cinsindendir, imalat öncesi üretici çizimiyle doğrulayın.",
   "ux4.a_avail_help": "Mevcut alan = A1 + A2 + A3 + A4; gerekli alanı karşılamalıdır.",
+  "ux4.section2_placeholder": "Ön analiz henüz yapılmadı. Yukarıdaki 1. adımda 'Tavsiyeleri al' düğmesine basın; karar matrisi ve fitting seçimi burada görünür.",
   "ux5.howto_title": "ℹ️ 3 adımda kullanım ve terimler",
   "ux5.howto_body": "**3 adımda kullanım**\n1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.\n2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.\n3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.\n\n**Terimler**\n- **A_req / A_avail:** Gerekli / mevcut takviye alanı.\n- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).\n- **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).\n- **L_eff:** Etkin takviye zonu uzunluğu.\n- **SIF:** Gerilme yoğunlaşma faktörü.\n- **MAOP:** İzin verilen maksimum işletme basıncı.\n- **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı.",
 

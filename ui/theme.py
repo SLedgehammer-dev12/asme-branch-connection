@@ -99,16 +99,20 @@ def build_css(accent: str = "green") -> str:
     .highlight-box h5 {{ margin: 0 0 4px 0; }}
     .rec-caption {{ opacity: 0.75; font-size: 0.85rem; }}
     .step-bar {{
-        position: sticky;
-        top: 0;
+        position: fixed;
+        bottom: 0;
+        left: 21rem;
+        right: 0;
         z-index: 9999;
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        padding: 8px 4px;
-        margin: 0 0 12px 0;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 16px;
         background: var(--background-color, #ffffff);
-        border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+        border-top: 1px solid rgba(128, 128, 128, 0.3);
+        box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
     }}
     .step-bar .step-item {{
         text-decoration: none;
@@ -116,10 +120,14 @@ def build_css(accent: str = "green") -> str:
         background: var(--secondary-background-color);
         border: 1px solid rgba(128, 128, 128, 0.35);
         border-radius: 999px;
-        padding: 4px 12px;
-        font-size: 0.85rem;
-        line-height: 1.4;
+        padding: 10px 18px;
+        font-size: 0.95rem;
+        line-height: 1.2;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
         white-space: nowrap;
+        cursor: pointer;
     }}
     .step-bar .step-item:hover {{
         border-color: var(--primary-color);
@@ -130,7 +138,35 @@ def build_css(accent: str = "green") -> str:
         border-color: var(--primary-color);
         font-weight: 700;
     }}
-    .step-bar .step-item.done {{ opacity: 0.85; }}
+    .step-bar .step-item.done {{ opacity: 0.9; }}
+    .step-bar .step-reset {{
+        background: transparent;
+        border-color: rgba(217, 83, 79, 0.6);
+        color: #d9534f;
+        font-weight: 600;
+    }}
+    .step-bar .step-reset:hover {{
+        background: rgba(217, 83, 79, 0.12);
+        border-color: #d9534f;
+    }}
+    @media (max-width: 900px) {{
+        .step-bar {{
+            left: 0;
+            justify-content: flex-start;
+            overflow-x: auto;
+        }}
+    }}
+    #step-1, #step-2, #step-3 {{
+        scroll-margin-top: 5rem;
+    }}
+    html {{
+        scroll-behavior: smooth;
+    }}
+    [data-testid="stMainBlockContainer"],
+    section.main .block-container,
+    [data-testid="stMain"] > .block-container {{
+        padding-bottom: 6rem !important;
+    }}
     .theme-chip {{
         display: inline-block;
         padding: 2px 8px;

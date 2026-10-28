@@ -1,3 +1,10 @@
+Single-page alt bar + gercekci 2D/3D (2026-10-28):
+
+1. Tek sayfa duzen: bolumler alt alta; ekranin altinda sabit bar (3 anchor + "Hesaplamayi sifirla"), IntersectionObserver ile aktif bolum.
+2. 2D kesit Plotly yerine temiz SVG (`ui/ui_2d_section.py`): A1-A4 renkli bolgeler, olculer, legend.
+3. 3D kesit Plotly yerine canvas cutaway (`ui/ui_3d_viewer.py`, WPS/Radiography referansli); secili fitting icin kompakt 3D onizleme.
+4. Dogrulama: `python3 -m pytest tests/ -q` -> 676/676 PASSED.
+
 Sticky adim bari + Shell hot-tap + gorsel iyilestirme (2026-10-28):
 
 1. Sticky/clickable 3 adim bari (`?step=N#step-N`), aktif/tamamlanan durum, deep-link fallback guard'lari.

@@ -160,21 +160,13 @@ if "logbook" not in st.session_state:
 # Kayıtlı girdileri widget'lar oluşturulmadan önce seed et (tek seferlik)
 _preapply_saved_inputs()
 
-# --- DEEP-LINK NAVIGATION (?step=N) ---
-_step_param = st.query_params.get("step")
-if _step_param in ("1", "2", "3"):
-    _target = int(_step_param)
-    _has_geometry = bool(st.session_state.get("run_data")) and bool(st.session_state.get("branch_data"))
-    _has_results = (
-        st.session_state.get("analysis_results") is not None
-        and st.session_state.get("dm_results") is not None
-    )
-    if _target in (2, 3) and not _has_geometry:
-        _target = 1
-    elif _target == 3 and not _has_results:
-        _target = 2
-    st.session_state.step = _target
+# --- SIFIRLAMA (?reset=1): hesaplama durumunu temizle, aynı sayfada kal ---
+if st.query_params.get("reset") == "1":
+    for _key in ("dm_results", "analysis_results", "eng_kwargs", "run_data", "branch_data"):
+        st.session_state[_key] = None
+    st.session_state.step = 1
     st.query_params.clear()
+    st.rerun()
 
 # --- UI SETUP ---
 icon_file = "assets/app_icon.png"
@@ -208,8 +200,12 @@ apply_theme()
 run_data = st.session_state.run_data
 branch_data = st.session_state.branch_data
 
-# --- ANA EKRAN: TEKNİK GİRDİLER (sidebar sadeleştirildi) ---
-with st.expander(t("inputs.section_title"), expanded=(st.session_state.get("step", 1) == 1)):
+# --- BÖLÜM 1: PARAMETRE GİRİŞİ (tek sayfa — her zaman görünür) ---
+st.markdown('<div id="step-1"></div>', unsafe_allow_html=True)
+st.header(t("app.step1_header"))
+st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
+
+with st.expander(t("inputs.section_title"), expanded=True):
     (
         design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
         mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
@@ -386,14 +382,8 @@ with st.sidebar:
     # Güncelleme kontrolü (açılışta sessiz kontrol, opt-out)
     render_update_section()
 
-# 1. adım: boru formu gösterilir. 2./3. adım: session state geometrisi kullanılır (G-1).
-if st.session_state.get("step", 1) == 1:
-    run_data, branch_data, d_hole_type = render_pipe_inputs()
-else:
-    d_hole_type = st.session_state.get("d_hole_type", "ID")
-    if not run_data or not branch_data:
-        # logbook geri yükleme / deep link: geometri yoksa formu göster (çökme önlemi)
-        run_data, branch_data, d_hole_type = render_pipe_inputs()
+# Tek sayfa düzeni: boru formu her zaman gösterilir; geometri widget'lardan taze okunur.
+run_data, branch_data, d_hole_type = render_pipe_inputs()
 
 # Tek seferlik yükleme bildirimi (widget'lar oluşturulduktan sonra)
 if st.session_state.pop("_loaded_notice", False):
@@ -402,59 +392,79 @@ if st.session_state.pop("_loaded_notice", False):
 st.markdown("---")
 
 
-# --- STATE MACHINE LOGIC ---
+# --- TEK SAYFA DÜZENİ: BÖLÜMLER + SABİT ALT ÇUBUK ---
 def _render_step_progress_bar():
-    """Sticky, clickable 3-step progress bar (HTML) with anchor navigation."""
-    current = int(st.session_state.get("step", 1))
+    """Sabit alt gezinme çubuğu: 3 bölüme çapa bağlantısı + sıfırlama."""
     names = [s.strip() for s in t("app.step_names").split(",")]
     emojis = ["1️⃣", "2️⃣", "3️⃣"]
+    done_flags = [
+        False,
+        st.session_state.get("dm_results") is not None,
+        st.session_state.get("analysis_results") is not None,
+    ]
     items = []
     for i in range(3):
         label = f"{emojis[i]} {names[i]}"
-        if i + 1 < current:
-            cls = "step-item done"
+        cls = "step-item"
+        if done_flags[i]:
+            cls += " done"
             label += " ✅"
-        elif i + 1 == current:
-            cls = "step-item active"
-        else:
-            cls = "step-item"
-        items.append(
-            f'<a class="{cls}" href="?step={i + 1}#step-{i + 1}">{escape(label)}</a>'
-        )
+        items.append(f'<a class="{cls}" href="#step-{i + 1}">{escape(label)}</a>')
+    reset_label = escape(t("app.reset_recalc", "Hesaplamayı sıfırla"))
+    reset_link = f'<a class="step-item step-reset" href="?reset=1">{reset_label}</a>'
+    observer_script = """
+    <script>
+    (function () {
+      var ids = ["step-1", "step-2", "step-3"];
+      var links = document.querySelectorAll('.step-bar a[href^="#step-"]');
+      if (!("IntersectionObserver" in window) || !links.length) { return; }
+      var byId = {};
+      for (var i = 0; i < ids.length; i++) {
+        var el = document.getElementById(ids[i]);
+        if (el && links[i]) { byId[ids[i]] = links[i]; }
+      }
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          var link = byId[entry.target.id];
+          if (!link) { return; }
+          if (entry.isIntersecting) {
+            for (var j = 0; j < links.length; j++) { links[j].classList.remove("active"); }
+            link.classList.add("active");
+          }
+        });
+      }, { rootMargin: "-40% 0px -40% 0px", threshold: 0 });
+      for (var id in byId) { observer.observe(document.getElementById(id)); }
+    })();
+    </script>
+    """
     st.markdown(
-        f'<nav class="step-bar" role="navigation" aria-label="{escape(t("app.step_names"))}">{"".join(items)}</nav>',
+        f'<nav class="step-bar" role="navigation" aria-label="{escape(t("app.step_names"))}">{"".join(items)}{reset_link}</nav>{observer_script}',
         unsafe_allow_html=True,
     )
 
 
 def run_application():
-    """
-    Centralized State Machine to control the application flow.
-    """
+    """Tek sayfa akışı: üç bölüm aynı sayfada sırayla gösterilir (adım kapısı yok)."""
     _render_step_progress_bar()
 
+    # --- Bölüm 1 (devam): karar matrisi önerilerini al ---
+    render_step1_recommendations(
+        P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
+        op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
+        mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
+        branch_angle_deg=branch_angle_deg, location_class=location_class,
+        facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
+        d_hole_type=d_hole_type
+    )
+
     st.markdown("---")
-    # Step 1: Input & Initial Recommendations
-    if st.session_state.step == 1:
-        st.markdown('<div id="step-1"></div>', unsafe_allow_html=True)
-        st.header(t("app.step1_header"))
-        st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
-        render_step1_recommendations(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            d_hole_type=d_hole_type
-        )
 
-    # Step 2: Core Analysis & Results Display
-    elif st.session_state.step == 2:
-        st.markdown('<div id="step-2"></div>', unsafe_allow_html=True)
-        st.header(t("app.step2_header"))
-        st.caption(t("ux1.step2_caption", "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın."))
+    # --- Bölüm 2: Ön Analiz (karar matrisi + fitting formu) ---
+    st.markdown('<div id="step-2"></div>', unsafe_allow_html=True)
+    st.header(t("app.step2_header"))
+    st.caption(t("ux1.step2_caption", "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın."))
 
-        # 1. Core Calculation Execution
+    if st.session_state.dm_results is not None:
         dm_res = render_step2_recommendations(
             P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
             op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
@@ -467,7 +477,6 @@ def run_application():
         )
         st.session_state.dm_results = dm_res
 
-        # 2. Fitting Configuration Inputs (Step 2 form exclusively)
         render_fitting_analysis(
             dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
             CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
@@ -479,37 +488,28 @@ def run_application():
             hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
             d_hole_type=d_hole_type
         )
+    else:
+        st.info(t("ux4.section2_placeholder", "Ön analiz henüz yapılmadı. Yukarıdaki 1. adımda 'Tavsiyeleri al' düğmesine basın; karar matrisi ve fitting seçimi burada görünür."))
 
-    # Step 3: Completion/Review — temiz sonuç ve raporlama ekranı
-    elif st.session_state.step == 3:
-        st.markdown('<div id="step-3"></div>', unsafe_allow_html=True)
-        st.header(t("app.step3_header"))
-        st.caption(t("app.step3_caption"))
+    st.markdown("---")
 
-        if st.session_state.analysis_results is not None and st.session_state.dm_results is not None:
-            render_analysis_results(
-                st.session_state.analysis_results,
-                st.session_state.dm_results,
-                st.session_state.run_data,
-                st.session_state.branch_data,
-                st.session_state.get("selected_fitting", ""),
-                st.session_state.eng_kwargs or {},
-            )
-        else:
-            st.warning(t("app.analysis_missing"))
-            st.caption(t("ux4.missing_next", "Adım 2'ye dönüp fitting seçimini tamamlayın; ardından sonuçlar burada görünür."))
+    # --- Bölüm 3: Alan Hesabı ve Sonuçlar ---
+    st.markdown('<div id="step-3"></div>', unsafe_allow_html=True)
+    st.header(t("app.step3_header"))
+    st.caption(t("app.step3_caption"))
 
-        st.markdown("---")
-        c_edit, c_reset = st.columns(2)
-        with c_edit:
-            if st.button(t("app.btn_edit_config"), key="edit_config", width="stretch"):
-                st.session_state.step = 2
-                st.rerun()
-        with c_reset:
-            if st.button(t("app.btn_reset"), key="reset", width="stretch"):
-                for key in list(st.session_state.keys()):
-                    del st.session_state[key]
-                st.rerun()
+    if st.session_state.analysis_results is not None and st.session_state.dm_results is not None:
+        render_analysis_results(
+            st.session_state.analysis_results,
+            st.session_state.dm_results,
+            st.session_state.run_data,
+            st.session_state.branch_data,
+            st.session_state.get("selected_fitting", ""),
+            st.session_state.eng_kwargs or {},
+        )
+    else:
+        st.warning(t("app.analysis_missing"))
+        st.caption(t("ux4.missing_next", "Adım 2'ye dönüp fitting seçimini tamamlayın; ardından sonuçlar burada görünür."))
 
 
 # --- MAIN EXECUTION ---

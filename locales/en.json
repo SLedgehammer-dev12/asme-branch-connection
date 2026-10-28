@@ -4,6 +4,7 @@
   "app.step2_header": "Step 2: Fitting Selection and Weld/Pad Configuration",
   "app.step3_header": "✅ Step 3: Results and Reporting",
   "app.step3_caption": "Review area replacement and safety results; download 2D/3D views and calculation reports.",
+  "app.reset_recalc": "Reset calculation",
   "ux1.step1_caption": "Define run and branch geometry, operating parameters and design factors (F, T, CA), then get decision-matrix recommendations.",
   "ux1.step2_caption": "Choose a fitting per the decision-matrix recommendations; enter weld leg and pad/sleeve dimensions, then complete the area calculation.",
   "ux1.f_help": "F directly scales the Barlow wall thickness (higher F → lower required thickness); location class and facility type set the upper limit.",
@@ -412,6 +413,7 @@
   "ux4.diag_2d_caption": "This view shows the cross-section geometry and reinforcement zones A1-A4; dimensions are schematic and in mm—verify against the manufacturer drawing before fabrication.",
   "ux4.diag_3d_caption": "This model shows the run/branch geometry and fitting placement; dimensions are schematic and in mm—verify against the manufacturer drawing before fabrication.",
   "ux4.a_avail_help": "Available area = A1 + A2 + A3 + A4; it must meet the required area.",
+  "ux4.section2_placeholder": "Preliminary analysis has not been run yet. Press 'Get Recommendations' in Step 1 above; the decision matrix and fitting selection will appear here.",
   "ux5.howto_title": "ℹ️ How to use in 3 steps & terms",
   "ux5.howto_body": "**How to use in 3 steps**\n1. **Inputs:** Enter header/branch pipe properties, pressure and design factors.\n2. **Fitting:** Pick a connection type from the decision-matrix recommendations; enter weld/pad dimensions.\n3. **Results:** Read area replacement and safety checks; download the HTML/PDF report.\n\n**Terms**\n- **A_req / A_avail:** Required / available reinforcement area.\n- **d/D:** Branch-to-header diameter ratio (selects the decision-matrix cell).\n- **Stress ratio:** Hoop stress / SMYS (higher = more critical).\n- **L_eff:** Effective reinforcement zone length.\n- **SIF:** Stress intensification factor.\n- **MAOP:** Maximum allowable operating pressure.\n- **Hot Tap:** Live connection on a pressurized line.",
 

@@ -17,8 +17,8 @@ from engine import (
     propose_fitting_dimensions,
     convert_pressure_to_mpa,
 )
-from ui.ui_diagram import create_cross_section_figure
-from ui.ui_diagram_3d import create_3d_cad_model_figure
+from ui.ui_2d_section import build_section_svg
+from ui.ui_3d_viewer import render_branch_3d
 from ui.ui_utils import show_engine_messages, render_trace_block, fitting_asset_path
 from engine_math import compare_scenarios
 from units import UnitSystem, length_mm_to_in, length_in_to_mm, pressure_from_mpa, pressure_to_mpa
@@ -28,18 +28,6 @@ from i18n import t, get_language
 import fitting_database as db
 
 FITTING_MATERIALS_DB = db.FITTING_MATERIALS_BY_STANDARD
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _cached_cross_section_figure(run_data, branch_data, analysis_res, pad_props, weld_legs, branch_angle_deg, fitting_type, d_hole_type, op_type):
-    return create_cross_section_figure(run_data, branch_data, analysis_res, pad_props, weld_legs,
-        branch_angle_deg=branch_angle_deg, fitting_type=fitting_type, d_hole_type=d_hole_type, op_type=op_type)
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _cached_3d_cad_figure(run_data, branch_data, analysis_res, pad_props, branch_angle_deg, fitting_type, op_type):
-    return create_3d_cad_model_figure(run_data, branch_data, analysis_res, pad_props,
-        branch_angle_deg=branch_angle_deg, fitting_type=fitting_type, op_type=op_type)
 
 
 @st.cache_data(show_spinner="Rapor hazırlanıyor...", max_entries=4)
@@ -361,11 +349,12 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         st.markdown("##### ASME B31.8 Alan Telafisi 2D Kesit Görselleştirmesi")
         st.caption(t("ux4.diag_2d_caption", "Bu görsel kesit geometrisini ve A1-A4 takviye bölgelerini gösterir; ölçüler şematiktir, imalat öncesi üretici çizimiyle doğrulayın."))
         try:
-            fig_cross = _cached_cross_section_figure(
-                run_data, branch_data, ar, pad_p, weld_l,
-                branch_angle_deg, selected_fitting, eng_kwargs.get("d_hole_type", "ID"), op_type,
+            svg_2d = build_section_svg(
+                run_data, branch_data, ar, selected_fitting,
+                pad_p, weld_l, branch_angle_deg,
+                width_px=860,
             )
-            st.plotly_chart(fig_cross, width="stretch")
+            st.components.v1.html(svg_2d, height=560, scrolling=False)
         except Exception as e:
             st.warning(f"2D Kesit şeması çizilirken hata oluştu: {e}")
 
@@ -373,10 +362,10 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         st.markdown("##### 3D CAD İnteraktif Boru & Branşman Modeli")
         st.caption(t("ux4.diag_3d_caption", "Bu model boru/branşman geometrisini ve fitting yerleşimini gösterir; imalat öncesi üretici çizimiyle doğrulayın."))
         try:
-            fig_3d = _cached_3d_cad_figure(
-                run_data, branch_data, ar, pad_p, branch_angle_deg, selected_fitting, op_type,
+            render_branch_3d(
+                run_data, branch_data, ar, selected_fitting,
+                pad_p, weld_l, branch_angle_deg, height=620,
             )
-            st.plotly_chart(fig_3d, width="stretch")
         except Exception as e:
             st.warning(f"3D CAD modeli çizilirken hata oluştu: {e}")
 
@@ -740,14 +729,25 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
     )
     st.session_state.selected_fitting = selected_fitting
 
-    # Seçilen fitting'in teknik temsili (c2 sütunu)
-    _sel_asset = fitting_asset_path(selected_fitting)
-    if _sel_asset and os.path.exists(_sel_asset):
-        c2.image(
-            _sel_asset,
-            caption=t("ux15.selected_repr", "Seçilen fitting teknik temsili: {name}", name=selected_fitting),
-            width="stretch",
-        )
+    # Seçilen fitting'in teknik temsili (c2 sütunu): gerçekçi 3D kesit önizleme
+    _beta_preview = extra_kwargs.get("branch_angle_deg", 90.0)
+    _pad_preview = {"has_pad": bool(FITTING_FORM_SPEC.get(selected_fitting, {}).get("pad"))}
+    try:
+        with c2:
+            render_branch_3d(
+                run_data, branch_data, None, selected_fitting,
+                _pad_preview, {"inner": 6.0, "outer": 6.0}, _beta_preview,
+                height=260, compact=True,
+            )
+            st.caption(t("ux15.selected_repr", "Seçilen fitting teknik temsili: {name}", name=selected_fitting))
+    except Exception:
+        _sel_asset = fitting_asset_path(selected_fitting)
+        if _sel_asset and os.path.exists(_sel_asset):
+            c2.image(
+                _sel_asset,
+                caption=t("ux15.selected_repr", "Seçilen fitting teknik temsili: {name}", name=selected_fitting),
+                width="stretch",
+            )
 
     # d_hole tipi artık Aşama 1'de seçilir (session_state / extra_kwargs)
     d_hole_type = st.session_state.get("d_hole_type") or extra_kwargs.get("d_hole_type") or "ID"

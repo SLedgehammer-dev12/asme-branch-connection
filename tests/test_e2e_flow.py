@@ -49,62 +49,50 @@ def test_english_full_flow_renders_results():
     assert any("Area Replacement" in s for s in subheaders), subheaders
 
 
-def test_deep_link_step2_without_inputs_falls_back_to_step1():
-    """?step=2 with no geometry must safely fall back to step 1."""
-    at = AppTest.from_file("app.py", default_timeout=120)
-    at.query_params["step"] = "2"
-    at.run()
+def test_single_page_renders_all_three_sections():
+    """Single-page layout: all three section headers render immediately (no step gating)."""
+    at = _run()
     assert not at.exception
-    assert at.session_state["step"] == 1
-
-
-def test_deep_link_step3_without_analysis_falls_back_to_step2():
-    """?step=3 with geometry but no analysis must fall back to step 2, no exception."""
-    at = AppTest.from_file("app.py", default_timeout=120)
-    at.session_state["run_data"] = {
-        "NPS": "24", "OD_mm": 609.6, "WT_mm": 14.3,
-        "Standard": "API 5L", "Grade": "X52", "SMYS_MPa": 360.0,
-        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
-    }
-    at.session_state["branch_data"] = {
-        "NPS": "8", "OD_mm": 219.1, "WT_mm": 8.2,
-        "Standard": "ASTM A106", "Grade": "Grade B", "SMYS_MPa": 245.0,
-        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
-    }
-    at.query_params["step"] = "3"
-    at.run()
-    assert not at.exception
-    assert at.session_state["step"] == 2
-
-
-def test_deep_link_step3_without_geometry_falls_back_to_step1():
-    """?step=3 with no geometry and no analysis must fall back to step 1, no exception."""
-    at = AppTest.from_file("app.py", default_timeout=120)
-    at.query_params["step"] = "3"
-    at.run()
-    assert not at.exception
-    assert at.session_state["step"] == 1
-
-
-def test_deep_link_step2_with_geometry_renders_step2():
-    """?step=2 with valid geometry navigates to step 2 and renders its header."""
-    at = AppTest.from_file("app.py", default_timeout=120)
-    at.session_state["run_data"] = {
-        "NPS": "24", "OD_mm": 609.6, "WT_mm": 14.3,
-        "Standard": "API 5L", "Grade": "X52", "SMYS_MPa": 360.0,
-        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
-    }
-    at.session_state["branch_data"] = {
-        "NPS": "8", "OD_mm": 219.1, "WT_mm": 8.2,
-        "Standard": "ASTM A106", "Grade": "Grade B", "SMYS_MPa": 245.0,
-        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
-    }
-    at.query_params["step"] = "2"
-    at.run()
-    assert not at.exception
-    assert at.session_state["step"] == 2
     headers = [h.value or "" for h in at.header]
+    assert any("Adım 1" in h for h in headers), headers
     assert any("Adım 2" in h for h in headers), headers
+    assert any("Adım 3" in h for h in headers), headers
+
+
+def test_bottom_bar_contains_anchor_links_and_reset():
+    """The fixed bottom bar exposes three same-page anchors plus a reset link."""
+    at = _run()
+    assert not at.exception
+    markdown = [m.value or "" for m in at.markdown]
+    html = "\n".join(markdown)
+    assert 'href="#step-1"' in html, "step-1 anchor missing"
+    assert 'href="#step-2"' in html, "step-2 anchor missing"
+    assert 'href="#step-3"' in html, "step-3 anchor missing"
+    assert "?reset=1" in html, "reset link missing"
+
+
+def test_reset_query_param_clears_results():
+    """?reset=1 clears calculation state and does not raise."""
+    at = AppTest.from_file("app.py", default_timeout=120)
+    at.session_state["dm_results"] = {"status": "OK", "Recommendations": []}
+    at.session_state["analysis_results"] = {"status": "OK"}
+    at.session_state["run_data"] = {
+        "NPS": "24", "OD_mm": 609.6, "WT_mm": 14.3,
+        "Standard": "API 5L", "Grade": "X52", "SMYS_MPa": 360.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.session_state["branch_data"] = {
+        "NPS": "8", "OD_mm": 219.1, "WT_mm": 8.2,
+        "Standard": "ASTM A106", "Grade": "Grade B", "SMYS_MPa": 245.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.query_params["reset"] = "1"
+    at.run()
+    assert not at.exception
+    assert at.session_state["dm_results"] is None
+    assert at.session_state["analysis_results"] is None
+    assert at.session_state["run_data"] is None
+    assert at.session_state["branch_data"] is None
 
 
 def test_saved_inputs_restore_then_full_flow():
