@@ -114,6 +114,7 @@
   "inputs.d_hole_id": "İç çap (ID) - B31.8 varsayılanı",
   "inputs.d_hole_od": "Dış çap (OD) - Set-In (Muhafazakar)",
   "inputs.d_hole_help": "Para 831.4.1(c): d = açıklık/branşman iç çapı; A_req (gerekli alan) ve karar matrisi d/D oranını belirler. Varsayılan ID.",
+  "inputs.d_hole_caption": "ID = iç çap (B31.8 varsayılanı) · OD = dış çap (set-in, muhafazakâr)",
 
   "theme.title": "🎨 Görünüm",
   "theme.mode": "Tema",

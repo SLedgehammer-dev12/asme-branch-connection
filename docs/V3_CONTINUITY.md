@@ -1,3 +1,9 @@
+E2E ve calistirma (2026-10-28):
+
+1. `tests/test_e2e_flow.py`: TR tam akis (Adim 1→2→sonuc + yonetici ozeti), EN tam akis ve saved-inputs→tam akis AppTest testleri.
+2. `d_hole` radio'sindaki `format_func` kaldirildi; ID/OD aciklamasi caption'a tasindi (AppTest uyumu, ayni bilgi).
+3. Dogrulama: `python3 -m pytest tests/ -q` -> 644/644 PASSED.
+
 Motor i18n tamamlandi (2026-10-26):
 
 1. `InputValidator`, hot-tap welding/flow, cutter, safe pressure, pressurized sleeve, sour service ve `compare_scenarios` metinleri TR/EN.

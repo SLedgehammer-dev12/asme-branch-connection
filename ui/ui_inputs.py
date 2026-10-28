@@ -413,8 +413,8 @@ def render_pipe_inputs():
         ["ID", "OD"],
         index=0,
         key="d_hole_type",
-        format_func=lambda x: t("inputs.d_hole_id", "İç çap (ID) - B31.8 varsayılanı") if x == "ID" else t("inputs.d_hole_od", "Dış çap (OD) - Set-In (Muhafazakar)"),
         help=t("inputs.d_hole_help", "Para 831.4.1(c): d = açıklık/branşman iç çapı; A_req (gerekli alan) ve karar matrisi d/D oranını belirler. Varsayılan ID."),
     )
+    st.caption(t("inputs.d_hole_caption", "ID = iç çap (B31.8 varsayılanı) · OD = dış çap (set-in, muhafazakâr)"))
 
     return run_data, branch_data, d_hole_type

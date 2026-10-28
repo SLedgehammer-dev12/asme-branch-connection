@@ -114,6 +114,7 @@
   "inputs.d_hole_id": "Inside diameter (ID) - B31.8 default",
   "inputs.d_hole_od": "Outside diameter (OD) - Set-In (Conservative)",
   "inputs.d_hole_help": "Para 831.4.1(c): d = opening/branch inside diameter; determines A_req (required area) and the decision-matrix d/D ratio. Default ID.",
+  "inputs.d_hole_caption": "ID = inside diameter (B31.8 default) · OD = outside diameter (set-in, conservative)",
 
   "theme.title": "🎨 Appearance",
   "theme.mode": "Theme",
