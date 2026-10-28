@@ -338,7 +338,7 @@ def render_step2_recommendations(
     render_trace_block(
         dm_res.get("ClauseTrace", []),
         dm_res.get("Assumptions", []),
-        title="Decision Matrix Clause Trace",
+        title=t("card.trace_title", "📜 Clause Trace / Notlar"),
     )
 
     # ASME Kloz Referans Paneli
