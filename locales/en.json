@@ -195,6 +195,8 @@
   "ux12.count": "Comparing {n} scenarios.",
   "ux12.empty": "No scenarios yet. Add analysis results to compare them.",
   "ux12.metric_col": "Metric",
+  "ux13.dm_howto_title": "🧭 How to read the decision matrix?",
+  "ux13.dm_howto_body": "**Axes**\n- **X axis (d/D):** Branch OD / header OD. Moving right means a larger branch.\n- **Y axis:** Hoop stress / SMYS. Moving up means a more critical design.\n\n**Regions**\n- Each colored box is a Table 831.4.2-1 cell and shows the fitting type it recommends.\n- **Top right** (high stress + large branch) is the most restrictive region; local pads/saddles may be prohibited.\n- **★** is your current design point; the box it falls in determines the recommendation.",
   "recs.step1_complete": "✅ Step 1 completed.",
   "recs.btn_back": "⬅️ Back to Parameters",
   "recs.warn_pressure_insufficient": "⚠️ **Insufficient Pressure Strength (WARNING):** Run and/or branch net wall thickness is below the required Barlow thickness. Calculation continued for information only; design is NOT code compliant.",

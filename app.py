@@ -169,6 +169,7 @@ with st.sidebar:
             st.session_state["d_hole_type"] = data["d_hole_type"]
         run_data = data.get("run_data", run_data)
         branch_data = data.get("branch_data", branch_data)
+        st.session_state.saved_inputs = None
         st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
 
     st.markdown("---")

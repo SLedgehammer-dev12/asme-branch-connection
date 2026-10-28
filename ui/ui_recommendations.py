@@ -283,6 +283,18 @@ def render_step2_recommendations(
             type=first_type,
         ))
 
+    with st.expander(t("ux13.dm_howto_title", "🧭 Karar matrisi nasıl okunur?"), expanded=False):
+        st.markdown(t(
+            "ux13.dm_howto_body",
+            "**Eksenler**\n"
+            "- **X ekseni (d/D):** Branşman dış çapı / ana hat dış çapı. Sağa gittikçe branşman büyür.\n"
+            "- **Y ekseni:** Hoop gerilmesi / SMYS. Yukarı gittikçe tasarım daha kritik.\n\n"
+            "**Bölgeler**\n"
+            "- Her renkli kutu, Tablo 831.4.2-1'in bir hücresidir ve o hücrenin önerdiği fitting tipini gösterir.\n"
+            "- **Sağ üst** (yüksek stres + büyük branş) en kısıtlayıcı bölgedir; lokal ped/eyer yasak olabilir.\n"
+            "- **★** mevcut tasarım noktanızdır; içinde bulunduğu kutu öneriyi belirler.",
+        ))
+
     # C6: sayıları sözel özete çevir (stres / d-D kategorileri, bölge, fitting ailesi)
     _hsr = dm_res["Stress_Ratio"] * 100
     _dr = dm_res["d_ratio"] * 100

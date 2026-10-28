@@ -52,6 +52,12 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX donguleri (2026-10-26, devam 9):
+
+1. Karar matrisine "nasil okunur?" rehberi eklendi (eksenler, bolgeler, ★, en kisitlayici bolge) (`ux13.*`).
+2. Yukleme sonrasi `saved_inputs` temizleniyor; "uygulandi" mesaji kalici olarak tekrarlanmiyor.
+3. Dogrulama: 629/629 PASSED; locale 401 anahtar TR/EN parite.
+
 Ek i18n dongusu (2026-10-26, devam 8):
 
 1. EN modda oneri kartlarindaki `Desc` ve `Assumptions` cevirisi (12 kayit) `ui_utils.RECOMMENDATION_I18N` ile eklendi; kapsam/tutarlilik testleri.

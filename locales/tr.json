@@ -195,6 +195,8 @@
   "ux12.count": "{n} senaryo karşılaştırılıyor.",
   "ux12.empty": "Henüz senaryo eklenmedi. Analiz sonuçlarını karşılaştırmak için ekleyin.",
   "ux12.metric_col": "Metrik",
+  "ux13.dm_howto_title": "🧭 Karar matrisi nasıl okunur?",
+  "ux13.dm_howto_body": "**Eksenler**\n- **X ekseni (d/D):** Branşman dış çapı / ana hat dış çapı. Sağa gittikçe branşman büyür.\n- **Y ekseni:** Hoop gerilmesi / SMYS. Yukarı gittikçe tasarım daha kritik.\n\n**Bölgeler**\n- Her renkli kutu, Tablo 831.4.2-1'in bir hücresidir ve o hücrenin önerdiği fitting tipini gösterir.\n- **Sağ üst** (yüksek stres + büyük branş) en kısıtlayıcı bölgedir; lokal ped/eyer yasak olabilir.\n- **★** mevcut tasarım noktanızdır; içinde bulunduğu kutu öneriyi belirler.",
   "recs.step1_complete": "✅ Adım 1 tamamlandı.",
   "recs.btn_back": "⬅️ Parametrelere Dön",
   "recs.warn_pressure_insufficient": "⚠️ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı gerekli Barlow kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; tasarım standarda uygun DEĞİLDİR.",
