@@ -287,11 +287,12 @@ def compute_branch_sif(
     Branşman bağlantısı için düzlem içi (ii) ve düzlem dışı (io) gerilme yoğunlaşma
     faktörlerini (SIF) ASME B31.8-2025 Mandatory Appendix E, Tablo E-1 formülleriyle hesaplar.
 
-    Formüller (ASME B31.8-2025 Mandatory Appendix E, Table E-1):
+    Formüller (ASME B31.8-2025 Mandatory Appendix E, Table E-1, printed p.153):
     - T: Ana boru et kalınlığı, r2: Ana boru ortalama yarıçapı = (OD - WT)/2
     - Esneklik karakteristiği (h):
         * Unreinforced fabricated tee: h = T / r2
         * Pad / saddle reinforced tee: h = ((T + 0.5 * Te)**2.5) / ((T**1.5) * r2)
+        * Extruded outlet: h = (1 + r0/r2) * (T/r2)   (r0 = branch/outlet outside radius)
         * Forged welding tee (B16.9): h = 4.4 * (T / r2)
         * Weldolet / integral fitting (MSS SP-97): h = 3.3 * (T / r2)
         * Full encirclement sleeve / split tee: h = 3.8 * (T / r2)
@@ -307,7 +308,10 @@ def compute_branch_sif(
     key = (fitting_type or "").upper().strip()
     is_olet = ("OLET" in key or "WELDOLET" in key or "SOCKOLET" in key)
 
-    if "WELDING TEE" in key or "FACTORY" in key:
+    if "EXTRUDED" in key:
+        r0 = max(1e-6, branch_od_mm / 2.0)
+        h = (1.0 + r0 / r2) * (T / r2)
+    elif "WELDING TEE" in key or "FACTORY" in key:
         h = 4.4 * (T / r2)
     elif ("PAD" in key or "SADDLE" in key) and pad_thickness_mm > 0.0:
         Te = pad_thickness_mm

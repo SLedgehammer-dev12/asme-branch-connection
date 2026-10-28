@@ -1,3 +1,11 @@
+Kalanlarin kapatilmasi (2026-10-26):
+
+1. Extruded outlet SIF: Table E-1 (s.153) `h=(1+r0/r2)*(T/r2)` eklendi. Split-tee `3.8*T/r2`'nin standartta olmadigi PDF ile dogrulandi (heuristic olarak isaretli).
+2. Tam yukleme senkronu: teknik widget key'leri + `_preapply_saved_inputs`; basinc/faktor/tolerans ve boru secimleri kalici olarak geri yukleniyor.
+3. Sleeve basinc radio geri yukleme; birim degisiminde `tech_design_temp`/`tech_ca` key'leri unit-suffixed.
+4. Gercek PyInstaller onefile build PASS: `dist/ASME_Branch_Connection_V3` (133 MB). `pyinstaller` requirements-dev'e eklendi.
+5. Dogrulama: `python3 -m pytest tests/ -q` -> 641/641 PASSED.
+
 # V3 Continuity Log
 
 Bu dosya, programi gelistirirken oturumlar arasi devamlılık saglamak icin tutulur.

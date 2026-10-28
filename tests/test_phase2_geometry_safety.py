@@ -264,6 +264,91 @@ class TestSIFAndCombinedStress:
         assert res["combined_stress"]["allowable_mpa"] > 0.0
 
 
+class TestExtrudedOutletSIF:
+    """ASME B31.8-2025 Table E-1 extruded outlet SIF (h = (1 + r0/r2) * T/r2)."""
+
+    def test_extruded_exact_formula_24x8(self):
+        # 24" run x 8" branch extruded outlet, hand-calculated Table E-1 p.153:
+        #   T = 12.7, r2 = (609.6 - 12.7)/2 = 298.45, r0 = 219.1/2 = 109.55
+        #   h  = (1 + 109.55/298.45) * (12.7/298.45) = 1.367065 * 0.042553 = 0.058173
+        #   io = 0.9 / h^(2/3) = 5.994625 -> 5.995
+        #   ii = 0.75 * io + 0.25  = 4.745969 -> 4.746
+        run_od, run_wt = 609.6, 12.7
+        branch_od, branch_wt = 219.1, 8.18
+        res = compute_branch_sif(run_od, run_wt, branch_od, branch_wt, "EXTRUDED OUTLET")
+
+        T = run_wt
+        r2 = (run_od - run_wt) / 2.0
+        r0 = branch_od / 2.0
+        h = (1.0 + r0 / r2) * (T / r2)
+        base_io = 0.9 / (h ** (2.0 / 3.0))
+        base_ii = 0.75 * base_io + 0.25
+
+        # Rounding mirrors compute_branch_sif exactly.
+        assert res["h"] == round(h, 4)
+        assert res["io"] == max(1.0, round(base_io, 3))
+        assert res["ii"] == max(1.0, round(base_ii, 3))
+        # Hard-coded hand-verified golden values.
+        assert res["h"] == 0.0582
+        assert res["io"] == 5.995
+        assert res["ii"] == 4.746
+
+    def test_extruded_case_insensitive(self):
+        # Extruded must be detected regardless of casing, and must NOT fall back
+        # to the unreinforced (T/r2) or forged welding tee (4.4*T/r2) paths.
+        upper = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "EXTRUDED OUTLET")
+        lower = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "extruded outlet")
+        mixed = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "Extruded Outlet")
+
+        for res in (upper, lower, mixed):
+            assert res["h"] == 0.0582
+            assert res["io"] == 5.995
+            assert res["ii"] == 4.746
+
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        assert upper["h"] != round(T / r2, 4)          # not unreinforced
+        assert upper["h"] != round(4.4 * T / r2, 4)    # not forged welding tee
+
+    @pytest.mark.parametrize("fitting_type", ["WELDING TEE", "WELDING TEE (Factory)", "FACTORY WELDING TEE"])
+    def test_welding_tee_factory_44_factor(self, fitting_type):
+        # B16.9 forged welding tee: h = 4.4 * (T / r2)
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        res = compute_branch_sif(609.6, 12.7, 219.1, 8.18, fitting_type)
+        assert res["h"] == round(4.4 * T / r2, 4)
+
+    def test_split_tee_38_factor(self):
+        # Full encirclement split tee heuristic: h = 3.8 * (T / r2)
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        res = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "SPLIT TEE")
+        assert res["h"] == round(3.8 * T / r2, 4)
+
+    def test_unreinforced_t_over_r2(self):
+        # Unreinforced fabricated tee: h = T / r2
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        res = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "FABRICATED BRANCH")
+        assert res["h"] == round(T / r2, 4)
+
+    def test_weldolet_33_factor_ii_equals_io(self):
+        # MSS SP-97 integral outlet: h = 3.3 * (T / r2), ii == io
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        res = compute_branch_sif(609.6, 12.7, 219.1, 8.18, "WELDOLET")
+        assert res["h"] == round(3.3 * T / r2, 4)
+        assert res["ii"] == res["io"]
+
+    @pytest.mark.parametrize("branch_od", [0.0, -1.0, -219.1])
+    def test_extruded_degenerate_branch_od_finite(self, branch_od):
+        # r0 is clamped to a tiny positive value, so h collapses to T/r2 and all
+        # outputs stay finite and >= 1.0.
+        res = compute_branch_sif(609.6, 12.7, branch_od, 8.18, "EXTRUDED OUTLET")
+        assert math.isfinite(res["h"])
+        assert math.isfinite(res["io"])
+        assert math.isfinite(res["ii"])
+        assert res["io"] >= 1.0
+        assert res["ii"] >= 1.0
+        T, r2 = 12.7, (609.6 - 12.7) / 2.0
+        assert res["h"] == round(T / r2, 4)
+
+
 class TestHydrotestEvaluation:
     """ASME B31.8 Para 841.3.2 hydrostatic testing analysis tests."""
 

@@ -18,6 +18,7 @@ from ui.ui_inputs import render_pipe_inputs, render_sidebar_settings, render_tec
 from ui.ui_recommendations import render_step1_recommendations, render_step2_recommendations
 from ui.ui_analysis import render_fitting_analysis, render_analysis_results
 from ui.ui_utils import validate_saved_inputs, get_wt_options, parse_wt
+from units import temp_c_to_f, length_mm_to_in, pressure_from_mpa
 import engine
 import fitting_database as db
 from ui.ui_update import render_update_section
@@ -50,6 +51,93 @@ def _apply_pipe_widget_state(data, std_key, grade_key, nps_key, wt_key, seam_key
         st.session_state[seam_key] = seam
 
 
+def _preapply_saved_inputs():
+    """Seed technical widgets + pipe selectboxes from saved_inputs BEFORE they render."""
+    data = st.session_state.get("saved_inputs")
+    if not data:
+        return
+    is_metric = st.session_state.get("unit_system", "metric") != "imperial"
+    _suffix = "metric" if is_metric else "imperial"
+
+    # design_temp saved in °C → widget value in current unit (°C metric / °F imperial)
+    if data.get("design_temp") is not None:
+        st.session_state[f"tech_design_temp_{_suffix}"] = (
+            data["design_temp"] if is_metric else temp_c_to_f(data["design_temp"])
+        )
+
+    # CA_mm saved in mm → widget value in current unit (mm metric / in imperial)
+    if data.get("CA_mm") is not None:
+        st.session_state[f"tech_ca_{_suffix}"] = (
+            data["CA_mm"] if is_metric else length_mm_to_in(data["CA_mm"])
+        )
+
+    # Basınç: metrik = aynı değer/birim, imperial = PSI'ya çevir
+    if data.get("P_val") is not None:
+        p_unit = data.get("P_unit", "Barg")
+        if is_metric:
+            st.session_state["tech_p_val"] = data["P_val"]
+            st.session_state["tech_p_unit"] = (
+                p_unit if p_unit in ("Barg", "MPa", "PSI", "Bara") else "Barg"
+            )
+        else:
+            st.session_state["tech_p_unit"] = "PSI"
+            st.session_state["tech_p_val"] = pressure_from_mpa(
+                engine.convert_pressure_to_mpa(data["P_val"], p_unit), "PSI"
+            )
+
+    # Doğrudan eşlenen alanlar
+    _direct = {
+        "op_type": "tech_op_type",
+        "mill_tol_percent": "tech_mill_tol",
+        "thickness_basis": "tech_thickness_basis",
+        "branch_angle_deg": "tech_branch_angle",
+        "is_sour_service": "tech_is_sour",
+        "facility_type": "tech_facility",
+        "location_class": "tech_location",
+        "hot_tap_fluid": "tech_hot_fluid",
+        "hot_tap_flow_ms": "tech_hot_flow",
+        "hot_tap_d_pen_mm": "tech_hot_dpen",
+    }
+    for field, key in _direct.items():
+        if data.get(field) is not None:
+            st.session_state[key] = data[field]
+
+    if data.get("sleeve_pressure_containing") is not None:
+        _sleeve = bool(data["sleeve_pressure_containing"])
+        st.session_state["sleeve_pressure_form_radio"] = "basınçlı" if _sleeve else "takviye"
+        st.session_state["sleeve_pressure_containing"] = _sleeve
+
+    # F faktörü: kayıtlı değer otomatik hesaptan farklıysa özel girişi aç
+    calc_F, _ = engine.evaluate_design_factor(data.get("location_class"), data.get("facility_type"))
+    saved_F = data.get("F")
+    if (
+        saved_F is not None
+        and saved_F in (0.80, 0.72, 0.60, 0.50, 0.40)
+        and abs(saved_F - calc_F) > 1e-9
+    ):
+        st.session_state["tech_custom_f"] = True
+        st.session_state["tech_f_value"] = saved_F
+
+    # T faktörü: kayıtlı değer otomatik derating'ten farklıysa özel girişi aç
+    _temp_c = data.get("design_temp") if data.get("design_temp") is not None else 20.0
+    auto_T, _ = engine.get_temperature_derating_factor(_temp_c)
+    saved_T = data.get("T_factor")
+    if saved_T is not None and abs(float(saved_T) - auto_T) > 1e-9:
+        st.session_state["tech_custom_t"] = True
+        st.session_state["tech_t_value"] = float(saved_T)
+
+    # Boru geometrisi (selectbox'lar widget oluşturulmadan seed edilir)
+    _apply_pipe_widget_state(data.get("run_data"), "rs", "rg", "rn", "rws", "r_seam")
+    _apply_pipe_widget_state(data.get("branch_data"), "bs", "bg", "bn", "bws", "b_seam")
+
+    # A_req delik çapı kabulü (radio key="d_hole_type")
+    if data.get("d_hole_type") in ("ID", "OD"):
+        st.session_state["d_hole_type"] = data["d_hole_type"]
+
+    st.session_state["_loaded_notice"] = True
+    st.session_state.saved_inputs = None
+
+
 # --- STATE MANAGEMENT ---
 # Initialize session state variables to control the application flow
 if "step" not in st.session_state:
@@ -68,6 +156,9 @@ if "analysis_results" not in st.session_state:
     st.session_state.analysis_results = None
 if "logbook" not in st.session_state:
     st.session_state.logbook = LogbookManager()
+
+# Kayıtlı girdileri widget'lar oluşturulmadan önce seed et (tek seferlik)
+_preapply_saved_inputs()
 
 # --- UI SETUP ---
 icon_file = "assets/app_icon.png"
@@ -169,38 +260,6 @@ with st.sidebar:
                 st.rerun()
         except json.JSONDecodeError:
             st.error("Geçersiz JSON dosyası.")
-
-    # Yüklenen verileri uygula
-    if st.session_state.saved_inputs:
-        data = st.session_state.saved_inputs
-        design_temp = data.get("design_temp", design_temp)
-        op_type = data.get("op_type", op_type)
-        P_val = data.get("P_val", P_val)
-        P_unit = data.get("P_unit", P_unit)
-        F = data.get("F", F)
-        E = data.get("E", E)
-        T_factor = data.get("T_factor", T_factor)
-        CA_mm = data.get("CA_mm", CA_mm)
-        mill_tol_percent = data.get("mill_tol_percent", mill_tol_percent)
-        thickness_basis = data.get("thickness_basis", thickness_basis)
-        branch_angle_deg = data.get("branch_angle_deg", branch_angle_deg)
-        is_sour_service = data.get("is_sour_service", is_sour_service)
-        facility_type = data.get("facility_type", facility_type)
-        seam_type = data.get("seam_type", seam_type)
-        location_class = data.get("location_class", location_class)
-        hot_tap_flow_ms = data.get("hot_tap_flow_ms", hot_tap_flow_ms)
-        hot_tap_fluid = data.get("hot_tap_fluid", hot_tap_fluid)
-        hot_tap_d_pen_mm = data.get("hot_tap_d_pen_mm", hot_tap_d_pen_mm)
-        sleeve_pressure_containing = data.get("sleeve_pressure_containing", sleeve_pressure_containing)
-        # Widget oluşturulmadan önce session_state'e yazılır (radio key="d_hole_type")
-        if "d_hole_type" in data:
-            st.session_state["d_hole_type"] = data["d_hole_type"]
-        _apply_pipe_widget_state(data.get("run_data"), "rs", "rg", "rn", "rws", "r_seam")
-        _apply_pipe_widget_state(data.get("branch_data"), "bs", "bg", "bn", "bws", "b_seam")
-        run_data = data.get("run_data", run_data)
-        branch_data = data.get("branch_data", branch_data)
-        st.session_state.saved_inputs = None
-        st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
 
     st.markdown("---")
     st.header(t("sidebar.logbook"))
@@ -319,6 +378,10 @@ else:
     if not run_data or not branch_data:
         # logbook geri yükleme / deep link: geometri yoksa formu göster (çökme önlemi)
         run_data, branch_data, d_hole_type = render_pipe_inputs()
+
+# Tek seferlik yükleme bildirimi (widget'lar oluşturulduktan sonra)
+if st.session_state.pop("_loaded_notice", False):
+    st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
 
 st.markdown("---")
 

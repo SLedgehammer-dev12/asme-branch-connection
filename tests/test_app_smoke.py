@@ -60,3 +60,55 @@ def test_english_mode_switches_without_exception():
     assert not at.exception
     labels = [b.label or "" for b in at.button]
     assert any("STEP 1" in label for label in labels)
+
+
+def test_saved_inputs_restore_technical_values_and_pipe_selectboxes():
+    """Saved-input pre-apply seeds technical widgets + pipe selectboxes before render."""
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["saved_inputs"] = {
+        "P_val": 90.0,
+        "P_unit": "Barg",
+        "F": 0.6,
+        "run_data": {
+            "OD_mm": 609.6,
+            "WT_mm": 12.7,
+            "SMYS_MPa": 359.0,
+            "Standard": "API 5L PSL 2",
+            "Grade": "X52",
+            "NPS": "24",
+            "seam_type": "Seamless (Dikişsiz)",
+        },
+        "branch_data": {
+            "OD_mm": 219.1,
+            "WT_mm": 8.18,
+            "SMYS_MPa": 289.0,
+            "Standard": "API 5L PSL 2",
+            "Grade": "X42",
+            "NPS": "8",
+            "seam_type": "Seamless (Dikişsiz)",
+        },
+    }
+    at.run()
+    assert not at.exception
+
+    p_val_widget = None
+    for ni in at.number_input:
+        if ni.key == "tech_p_val":
+            p_val_widget = ni
+            break
+    assert p_val_widget is not None, "tech_p_val number_input bulunamadı"
+    assert p_val_widget.value == 90.0
+
+    rn = None
+    for sb in at.selectbox:
+        if sb.key == "rn":
+            rn = sb
+            break
+    assert rn is not None, "run NPS selectbox (key='rn') bulunamadı"
+    assert rn.value == "24"
+
+    # Bildirim tek seferlik olmalı: ikinci rerun'da 'loaded' bilgisi tekrar göstermemeli
+    at.run()
+    assert not at.exception
+    notices = [info.value for info in at.info if "Yüklenen girdiler uygulandı" in (info.value or "")]
+    assert notices == []

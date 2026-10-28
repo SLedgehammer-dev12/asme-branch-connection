@@ -61,6 +61,7 @@ def render_technical_inputs():
             t("inputs.design_temp_c"),
             value=20.0,
             step=5.0,
+            key=f"tech_design_temp_{us.system}",
             help=t("inputs.design_temp_c_help", "Minimum metal sıcaklığı (MDMT) ve maksimum işletme sıcaklığı"),
         )
     else:
@@ -68,6 +69,7 @@ def render_technical_inputs():
             t("inputs.design_temp_f"),
             value=round(temp_c_to_f(20.0), 1),
             step=10.0,
+            key=f"tech_design_temp_{us.system}",
             help=t("inputs.design_temp_f_help", "Girilen °F değeri motorda °C'ye çevrilir."),
         )
         design_temp = temp_f_to_c(_design_temp_f)
@@ -75,16 +77,17 @@ def render_technical_inputs():
     op_type = st.radio(
         t("inputs.op_type"),
         ["New Construction", "Hot Tap"],
+        key="tech_op_type",
         help=t("inputs.op_type_help", "Yeni imalat mı yoksa basınçlı canlı hat (Hot Tap) mı?"),
     )
 
     if us.is_metric:
         c1, c2 = st.columns([2, 1])
-        P_val = c1.number_input(t("inputs.pressure"), value=70.0, step=1.0)
-        P_unit = c2.selectbox(t("inputs.unit_label"), ["Barg", "MPa", "PSI", "Bara"])
+        P_val = c1.number_input(t("inputs.pressure"), value=70.0, step=1.0, key="tech_p_val")
+        P_unit = c2.selectbox(t("inputs.unit_label"), ["Barg", "MPa", "PSI", "Bara"], key="tech_p_unit")
     else:
         # Imperial: psi-g cinsinden giriş; motora PSI birimi ile aktarılır
-        P_val = st.number_input(t("inputs.pressure_psi"), value=1015.0, step=10.0)
+        P_val = st.number_input(t("inputs.pressure_psi"), value=1015.0, step=10.0, key="tech_p_val")
         P_unit = "PSI"
         st.caption(t("inputs.pressure_psi_caption", "Basınç psi-g olarak girilir; hesaplarda MPa'ya çevrilir."))
 
@@ -93,10 +96,10 @@ def render_technical_inputs():
 
     # Konum Sınıfı ve Tesis Tipi
     loc_list = list(engine.LOCATION_CLASSES.keys())
-    location_class = st.selectbox(t("inputs.location_class"), loc_list, index=0)
+    location_class = st.selectbox(t("inputs.location_class"), loc_list, index=0, key="tech_location")
 
     facility_list = list(engine.FACILITY_TYPES.keys())
-    facility_type = st.selectbox(t("inputs.facility_type"), facility_list, index=0)
+    facility_type = st.selectbox(t("inputs.facility_type"), facility_list, index=0, key="tech_facility")
 
     # Otomatik F faktörü hesabı
     calc_F, f_warns = engine.evaluate_design_factor(location_class, facility_type)
@@ -106,10 +109,11 @@ def render_technical_inputs():
     use_custom_F = st.checkbox(
         t("inputs.custom_f_label", "Özel F Faktörü Girişi"),
         value=False,
+        key="tech_custom_f",
         help=t("ux1.f_help", "F, Barlow et kalınlığını doğrudan ölçekler (F arttıkça gerekli et kalınlığı azalır); konum sınıfı ve tesis tipi üst sınırı belirler."),
     )
     if use_custom_F:
-        F = st.selectbox("Design Factor (F)", [0.80, 0.72, 0.60, 0.50, 0.40], index=1)
+        F = st.selectbox("Design Factor (F)", [0.80, 0.72, 0.60, 0.50, 0.40], index=1, key="tech_f_value")
     else:
         F = calc_F
         st.info(t("inputs.f_info", "Tasarım Faktörü: **F = {F}**", F=F))
@@ -122,10 +126,11 @@ def render_technical_inputs():
     use_custom_T = st.checkbox(
         t("inputs.custom_t_label", "Özel T Faktörü Girişi"),
         value=False,
+        key="tech_custom_t",
         help=t("ux1.t_help", "T, sıcaklıkla izin verilen gerilmeyi azaltır; gerekli et kalınlığını artırır."),
     )
     if use_custom_T:
-        T_factor = st.number_input(t("inputs.t_factor_label", "Sıcaklık Faktörü (T)"), value=float(auto_T), step=0.01, max_value=1.0)
+        T_factor = st.number_input(t("inputs.t_factor_label", "Sıcaklık Faktörü (T)"), value=float(auto_T), step=0.01, max_value=1.0, key="tech_t_value")
     else:
         T_factor = auto_T
         st.caption(t("inputs.t_caption", "Sıcaklık Düşürme Faktörü: **T = {T_factor}** (Table 841.1.8-1)", T_factor=T_factor))
@@ -138,25 +143,28 @@ def render_technical_inputs():
     if us.is_metric:
         CA_mm = c_ca.number_input(
             t("inputs.ca_mm"), value=1.5, min_value=0.0, step=0.1,
+            key=f"tech_ca_{us.system}",
             help=t("ux1.ca_help", "Korozyon payı gerekli et kalınlığına eklenir; servis/akışkan korozifliğine göre seçilir, arttıkça satın alma kalınlığı artar."),
         )
     else:
         CA_mm = length_in_to_mm(
             c_ca.number_input(
                 t("inputs.ca_in"), value=0.06, min_value=0.0, step=0.01,
+                key=f"tech_ca_{us.system}",
                 help=t("ux1.ca_help", "Korozyon payı gerekli et kalınlığına eklenir; servis/akışkan korozifliğine göre seçilir, arttıkça satın alma kalınlığı artar."),
             )
         )
     branch_angle_deg = c_ang.number_input(
         t("inputs.angle"), value=90.0, min_value=30.0, max_value=90.0, step=5.0,
+        key="tech_branch_angle",
         help=t("inputs.angle_help", "Branş açısı açıklık geometrisini ve gerekli alanı etkiler. ≥45° önerilir; Para 831.4.1(l): β < 85° bireysel mühendislik çalışması, β < 45° için FEA doğrulaması gerekir (repo yorumu)."),
     )
 
     c_tol, c_basis = st.columns(2)
-    mill_tol_percent = c_tol.number_input(t("inputs.mill_tol"), value=12.5, min_value=0.0, max_value=25.0, step=0.5, help=t("inputs.mill_tol_help", "API 5L Spec standardı %12.5"))
-    thickness_basis = c_basis.selectbox(t("inputs.thickness_basis"), ["nominal", "minimum"], index=0, help=t("inputs.thickness_basis_help", "ASME B31.8 / CSA Z662 hesap yaklaşımı"))
+    mill_tol_percent = c_tol.number_input(t("inputs.mill_tol"), value=12.5, min_value=0.0, max_value=25.0, step=0.5, key="tech_mill_tol", help=t("inputs.mill_tol_help", "API 5L Spec standardı %12.5"))
+    thickness_basis = c_basis.selectbox(t("inputs.thickness_basis"), ["nominal", "minimum"], index=0, key="tech_thickness_basis", help=t("inputs.thickness_basis_help", "ASME B31.8 / CSA Z662 hesap yaklaşımı"))
 
-    is_sour_service = st.checkbox(t("inputs.sour_label", "Ekşi Gaz Servisi (NACE MR0175 / Sour)"), value=False, help=t("inputs.sour_help", "H2S içeren ortam için metalurji ve sertlik kontrolleri"))
+    is_sour_service = st.checkbox(t("inputs.sour_label", "Ekşi Gaz Servisi (NACE MR0175 / Sour)"), value=False, key="tech_is_sour", help=t("inputs.sour_help", "H2S içeren ortam için metalurji ve sertlik kontrolleri"))
 
     # Hot Tap: akış (heat sink), penetrasyon ve split tee tipi
     hot_tap_flow_ms = None
@@ -170,6 +178,7 @@ def render_technical_inputs():
         hot_tap_fluid = hc1.selectbox(
             t("inputs.fluid_label", "Akışkan tipi"),
             ["gas", "liquid"],
+            key="tech_hot_fluid",
             format_func=lambda x: t("inputs.fluid_gas", "Gaz (Doğalgaz vb.)") if x == "gas" else t("inputs.fluid_liquid", "Sıvı (Ham Petrol / Rafine Ürün)"),
         )
         hot_tap_flow_ms = hc2.number_input(
@@ -177,6 +186,7 @@ def render_technical_inputs():
             value=5.0,
             min_value=0.0,
             step=0.5,
+            key="tech_hot_flow",
             help=t("inputs.flow_help", "Canlı hat kaynağı sırasındaki akışkan hızı (opsiyonel; 0 = değerlendirilmez)"),
         )
         st.caption(t("inputs.flow_caption", "Gaz için önerilen ~1.5-15 m/s, sıvı için ~0.4-2.5 m/s."))
@@ -186,6 +196,7 @@ def render_technical_inputs():
             min_value=0.0,
             max_value=8.0,
             step=0.5,
+            key="tech_hot_dpen",
             help=t("inputs.d_pen_help", "API RP 2201 / Battelle: tipik ~1.5-2.5 mm"),
         )
         sleeve_pressure_containing = st.radio(

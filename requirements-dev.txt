@@ -12,3 +12,6 @@ mypy>=1.0.0
 # Development tools
 ipykernel>=6.0.0
 jupyter>=1.0.0
+
+# Packaging
+pyinstaller>=6.0.0
