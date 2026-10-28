@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek i18n dongusu (2026-10-26, devam 8):
+
+1. EN modda oneri kartlarindaki `Desc` ve `Assumptions` cevirisi (12 kayit) `ui_utils.RECOMMENDATION_I18N` ile eklendi; kapsam/tutarlilik testleri.
+2. Dogrulama: 629/629 PASSED.
+
 Ek UX donguleri (2026-10-26, devam 7):
 
 1. What-If bolumune aciklama, oturum-notu ve TR/EN etiketler eklendi (`ux12.*`).

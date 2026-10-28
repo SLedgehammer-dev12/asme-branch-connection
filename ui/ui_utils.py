@@ -6,7 +6,124 @@ import math
 import os
 import streamlit as st
 
-from i18n import t
+from i18n import t, get_language
+
+# English translations for engine recommendation descriptions/assumptions.
+# Keyed by the exact Turkish `Desc` emitted by DECISION_MATRIX_RULES; a test
+# asserts full coverage so drift is caught.
+RECOMMENDATION_I18N = {
+    "Stres > %50, d/D <= %25. Pad/Saddle veya Weldolet tipi takviye uyumludur. Ref: 831.4.1, 831.4.2(c), 831.4.2(d), 831.4.2(e), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress > 50%, d/D <= 25%. Pad/saddle or weldolet-type reinforcement is acceptable. Ref: 831.4.1, 831.4.2(c), 831.4.2(d), 831.4.2(e), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Weld quality shall comply with QW-482.",
+            "Pad/saddle design shall be compatible with the piping code.",
+            "Weldolet shall be a factory product (ASTM B16.11 or MSS SP-97).",
+        ],
+    },
+    "Stres > %50, d/D 25-50%. Dövme tee tercih edilir; tam manşon, eyer veya ped kullanılabilir. Ref: 831.4.1, 831.4.2(b), 831.4.2(e), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress > 50%, d/D 25-50%. A forged tee is preferred; a full sleeve, saddle or pad may be used. Ref: 831.4.1, 831.4.2(b), 831.4.2(e), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "A welding tee may be a factory product.",
+            "Pad/saddle combination design shall be approved by the engineer.",
+            "Weld inspection is mandatory due to high stress.",
+        ],
+    },
+    "Stres > %50 ve d/D > %50 için Hot Tap uygulamasında complete encirclement split tee zorunludur. Lokal ped/eyer kesinlikle yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)": {
+        "desc": "For stress > 50% and d/D > 50% in hot-tap service, a complete-encirclement split tee is mandatory. Local pads/saddles are strictly prohibited. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Hot-tap operation shall be performed by a certified technician.",
+            "Split-tee design shall be verified by FEA.",
+            "The high-stress + hot-tap combination is the most critical case.",
+            "API RP 2201 and API 1104 Annex B shall be applied.",
+        ],
+    },
+    "Stres > %50 ve d/D > %50. Smoothly contoured dövme tee tercih edilir; localized pad/saddle KESİNLİKLE YASAKTIR. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress > 50% and d/D > 50%. A smoothly contoured forged tee is preferred; localized pad/saddle reinforcement is strictly prohibited. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "B16.9 welding tee shall comply with ASME B16.9.",
+            "Factory product certificates and test reports shall be provided.",
+            "For large branch sizes, a factory product should be preferred if available.",
+        ],
+    },
+    "Fabrika tee mümkün değilse complete encirclement uygulanmalı. Lokal ped yasaktır. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)": {
+        "desc": "If a factory tee is not feasible, complete encirclement shall be used. Local pads are prohibited. Ref: 831.4.1, 831.4.2(a), 831.4.2(e), 831.4.2(f), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "B16.9 welding tee shall comply with ASME B16.9.",
+            "Factory product certificates and test reports shall be provided.",
+            "For large branch sizes, a factory product should be preferred if available.",
+        ],
+    },
+    "Stres 20-50% ve d/D <= %25. Tüm standart takviyeli tipler uygundur. Ref: 831.4.1, 831.4.2(d), 831.4.2(i), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress 20-50% and d/D <= 25%. All standard reinforced types are acceptable. Ref: 831.4.1, 831.4.2(d), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Various fitting options are valid at medium stress.",
+            "Cost optimization may be performed.",
+            "Weld design may follow standard procedures.",
+        ],
+    },
+    "Stres 20-50% ve d/D 25-50%. Tüm takviyeli tipler geçerlidir. Ref: 831.4.1, 831.4.2(i), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress 20-50% and d/D 25-50%. All reinforced types are valid. Ref: 831.4.1, 831.4.2(i), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Various options are available for medium-to-large branch sizes.",
+            "Factory and field-fabricated tees are acceptable.",
+            "A pad/saddle combination is an economical option.",
+        ],
+    },
+    "Stres 20-50% ve d/D > %50 için Hot Tap'te complete encirclement önerilir. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)": {
+        "desc": "For stress 20-50% and d/D > 50% in hot-tap service, complete encirclement is recommended. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Hot tap can be performed safely at medium stress.",
+            "Split-tee design shall be verified analytically or by FEA.",
+            "A certified hot-tap contractor shall be used.",
+        ],
+    },
+    "Stres 20-50% ve d/D > %50. Complete encirclement veya tee seçenekleri değerlendirilmeli. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress 20-50% and d/D > 50%. Complete encirclement or tee options should be evaluated. Ref: 831.4.1, 831.4.2(h), 831.4.2(i), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Design options are broad at medium stress and large diameter.",
+            "A welding tee or sleeve combination may be preferred.",
+            "Technical and economic optimization should be performed.",
+        ],
+    },
+    "Stres <= %20, d/D <= %25. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress <= 20%, d/D <= 25%. There is minimal restriction on connection type; 831.4.1 reinforcement rules shall be followed. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Maximum economy can be achieved at low stress.",
+            "Suitable solutions exist for all branch sizes.",
+            "Standard reinforcement designs may be used.",
+        ],
+    },
+    "Stres <= %20, d/D 25-50%. Bağlantı tipi üzerinde minimum kısıtlama vardır; 831.4.1 takviye kurallarına uyulmalıdır. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress <= 20%, d/D 25-50%. There is minimal restriction on connection type; 831.4.1 reinforcement rules shall be followed. Ref: 831.4.1, 831.4.2(g), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Maximum economy can be achieved at low stress.",
+            "Suitable solutions exist for all branch sizes.",
+            "Standard reinforcement designs may be used.",
+        ],
+    },
+    "Stres <= %20, d/D > %50. Bağlantı tipi üzerinde minimum kısıtlama vardır; ancak 831.4.2(h) gereği complete encirclement değerlendirilmelidir. Ref: 831.4.1, 831.4.2(h), 831.4.2(j), 831.4.2(k)": {
+        "desc": "Stress <= 20%, d/D > 50%. There is minimal restriction on connection type; however, complete encirclement should be evaluated per 831.4.2(h). Ref: 831.4.1, 831.4.2(h), 831.4.2(j), 831.4.2(k)",
+        "assumptions": [
+            "Maximum economy can be achieved at low stress.",
+            "Suitable solutions exist for all branch sizes.",
+            "Standard reinforcement designs may be used.",
+        ],
+    },
+}
+
+
+def localize_recommendation(rec):
+    """Return the recommendation with EN Desc/Assumptions when the app is in English."""
+    if get_language() != "en":
+        return rec
+    entry = RECOMMENDATION_I18N.get(rec.get("Desc", ""))
+    if not entry:
+        return rec
+    localized = dict(rec)
+    localized["Desc"] = entry["desc"]
+    if "Assumptions" in rec:
+        localized["Assumptions"] = list(entry["assumptions"])
+    return localized
 
 
 def validate_saved_inputs(data):
@@ -169,6 +286,7 @@ def render_material_props(material_props):
 
 def render_recommendation_card(rec, index):
     """Render a single recommendation card with priority badge."""
+    rec = localize_recommendation(rec)
     priority = rec.get("Priority", "")
     priority_badge = {
         "Mandatory": t("card.priority_mandatory", "🔴 Zorunlu"),
