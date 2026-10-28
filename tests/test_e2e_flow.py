@@ -49,6 +49,64 @@ def test_english_full_flow_renders_results():
     assert any("Area Replacement" in s for s in subheaders), subheaders
 
 
+def test_deep_link_step2_without_inputs_falls_back_to_step1():
+    """?step=2 with no geometry must safely fall back to step 1."""
+    at = AppTest.from_file("app.py", default_timeout=120)
+    at.query_params["step"] = "2"
+    at.run()
+    assert not at.exception
+    assert at.session_state["step"] == 1
+
+
+def test_deep_link_step3_without_analysis_falls_back_to_step2():
+    """?step=3 with geometry but no analysis must fall back to step 2, no exception."""
+    at = AppTest.from_file("app.py", default_timeout=120)
+    at.session_state["run_data"] = {
+        "NPS": "24", "OD_mm": 609.6, "WT_mm": 14.3,
+        "Standard": "API 5L", "Grade": "X52", "SMYS_MPa": 360.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.session_state["branch_data"] = {
+        "NPS": "8", "OD_mm": 219.1, "WT_mm": 8.2,
+        "Standard": "ASTM A106", "Grade": "Grade B", "SMYS_MPa": 245.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.query_params["step"] = "3"
+    at.run()
+    assert not at.exception
+    assert at.session_state["step"] == 2
+
+
+def test_deep_link_step3_without_geometry_falls_back_to_step1():
+    """?step=3 with no geometry and no analysis must fall back to step 1, no exception."""
+    at = AppTest.from_file("app.py", default_timeout=120)
+    at.query_params["step"] = "3"
+    at.run()
+    assert not at.exception
+    assert at.session_state["step"] == 1
+
+
+def test_deep_link_step2_with_geometry_renders_step2():
+    """?step=2 with valid geometry navigates to step 2 and renders its header."""
+    at = AppTest.from_file("app.py", default_timeout=120)
+    at.session_state["run_data"] = {
+        "NPS": "24", "OD_mm": 609.6, "WT_mm": 14.3,
+        "Standard": "API 5L", "Grade": "X52", "SMYS_MPa": 360.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.session_state["branch_data"] = {
+        "NPS": "8", "OD_mm": 219.1, "WT_mm": 8.2,
+        "Standard": "ASTM A106", "Grade": "Grade B", "SMYS_MPa": 245.0,
+        "seam_type": "Seamless (Dikişsiz / API 5L SMLS)",
+    }
+    at.query_params["step"] = "2"
+    at.run()
+    assert not at.exception
+    assert at.session_state["step"] == 2
+    headers = [h.value or "" for h in at.header]
+    assert any("Adım 2" in h for h in headers), headers
+
+
 def test_saved_inputs_restore_then_full_flow():
     at = _run()
     at.session_state["saved_inputs"] = {

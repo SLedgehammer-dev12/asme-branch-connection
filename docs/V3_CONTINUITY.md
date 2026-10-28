@@ -1,3 +1,11 @@
+Sticky adim bari + Shell hot-tap + gorsel iyilestirme (2026-10-28):
+
+1. Sticky/clickable 3 adim bari (`?step=N#step-N`), aktif/tamamlanan durum, deep-link fallback guard'lari.
+2. Shell DEP 31.38.60.10 / ASME B31.3 hot-tap P_safe: `P = 2*S*E*t/(D-2*Y*t)`, Y=0.4, 7.0 MPa cap; E tek kez. Hot-tap uyarisi bilgi kartina cevrildi.
+3. Secili fitting icin teknik temsil gorseli; oneri karti caption'i fitting adiyla.
+4. 2D kesit sadeleştirildi (A1-A4 renk/legend/annotations); 3D modele kesit duzlemi eklendi.
+5. Dogrulama: 658/658 PASSED.
+
 E2E ve calistirma (2026-10-28):
 
 1. `tests/test_e2e_flow.py`: TR tam akis (Adim 1→2→sonuc + yonetici ozeti), EN tam akis ve saved-inputs→tam akis AppTest testleri.

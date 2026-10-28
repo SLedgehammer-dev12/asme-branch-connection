@@ -112,6 +112,43 @@ RECOMMENDATION_I18N = {
 }
 
 
+# Seçilen fitting → teknik temsil görseli (Aşama 2 form + öneri kartı geri düşüşü).
+FITTING_ASSET_MAP = {
+    "REINFORCING PAD": "assets/repad.svg",
+    "WELDOLET / SOCKOLET / OLET": "assets/weldolet.svg",
+    "WELDING TEE (Factory)": "assets/tee.svg",
+    "SPLIT TEE": "assets/split_tee.svg",
+    "FULL ENCIRCLEMENT SLEEVE": "assets/sleeve.svg",
+    "SADDLE (Half-Sleeve)": "assets/sleeve.svg",
+    "FABRICATED BRANCH (Takviyesiz)": "assets/tee.svg",
+}
+
+# Öneri kartı Type alanları bileşik olduğu için (ör. "WELDING TEE / PAD / WELDOLET")
+# motorun Img atamasını taklit eden öncelikli alt-dize eşlemesi.
+_FITTING_ASSET_SUBSTR = [
+    ("SPLIT TEE", "assets/split_tee.svg"),
+    ("SLEEVE", "assets/sleeve.svg"),
+    ("PAD", "assets/repad.svg"),
+    ("SOCKOLET", "assets/sockolet.svg"),
+    ("OLET", "assets/weldolet.svg"),
+    ("TEE", "assets/tee.svg"),
+]
+
+
+def fitting_asset_path(fitting_name: str):
+    """Fitting/öneri tipi adı için teknik temsil görseli yolunu döndürür (yoksa None)."""
+    if not fitting_name:
+        return None
+    asset = FITTING_ASSET_MAP.get(fitting_name)
+    if asset:
+        return asset
+    up = fitting_name.upper()
+    for token, path in _FITTING_ASSET_SUBSTR:
+        if token in up:
+            return path
+    return None
+
+
 def localize_recommendation(rec):
     """Return the recommendation with EN Desc/Assumptions when the app is in English."""
     if get_language() != "en":
@@ -299,10 +336,10 @@ def render_recommendation_card(rec, index):
     col_img, col_text = st.columns([1, 3])
 
     with col_img:
-        img_path = rec.get("Img", "")
+        img_path = rec.get("Img", "") or fitting_asset_path(rec.get("Type", ""))
         if img_path and os.path.exists(img_path):
             st.image(img_path, width="stretch")
-            st.caption(t("card.technical_representation", "Teknik temsil"))
+            st.caption(t("ux15.rec_repr", "Teknik temsil (öneri): {name}", name=rec['Type']))
 
     with col_text:
         badge_html = f'<span style="font-size:0.8rem;opacity:0.8">{priority_badge}</span>'

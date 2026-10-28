@@ -2285,6 +2285,11 @@ class PipelineExpertEngine:
                 ),
             )
             hot_tap_guidance["P_safe_MPa"] = hot_tap_safe["P_safe_MPa"]
+            hot_tap_guidance["P_safe_shell_MPa"] = hot_tap_safe["P_safe_shell_MPa"]
+            hot_tap_guidance["Y_haz"] = hot_tap_safe["Y_haz"]
+            hot_tap_guidance["shell_cap_MPa"] = hot_tap_safe["shell_cap_MPa"]
+            hot_tap_guidance["shell_capped"] = hot_tap_safe["shell_capped"]
+            hot_tap_guidance["method"] = hot_tap_safe["method"]
             hot_tap_guidance["t_effective_mm"] = hot_tap_safe["t_effective_mm"]
             hot_tap_guidance["t_net_mm"] = hot_tap_safe["t_net_mm"]
             hot_tap_guidance["d_penetration_mm"] = hot_tap_safe["d_penetration_mm"]

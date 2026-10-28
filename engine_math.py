@@ -441,8 +441,18 @@ def calculate_hot_tap_safe_pressure(
 
     S_allow = SMYS x F x E x T (veya kullanıcı tarafından verilen allowable).
 
+    Ayrıca Shell DEP 31.38.60.10-Gen / ASME B31.3 türevi hot-tap azami basıncı
+    (HAZ kalınlık azalması Y=0.4 ile) hesaplanır ve 7.0 MPa(g) (7,000 kPa) Shell
+    tavanı ile sınırlandırılır:
+
+        P_max = (2 * S * E * t_eff) / (D - 2 * Y * t_eff)
+        Y = 0.4 (HAZ thickness factor), E = 1.0 (dikişsiz / weld joint factor)
+        S = SMYS x F x E x T (veya kullanıcı allowable)
+
+    D - 2*Y*t_eff <= 0 ise Shell değeri 0.0 döner (sıfıra bölünme yok).
+
     NOT: d_pen ~ 1.5-2.5 mm tipik elektrot penetrasyonudur (repo yorumu);
-    normatif onay için lisanslı API RP 2201 kopyası ile doğrulanmalıdır.
+    normatif onay için lisanslı API RP 2201 / Shell DEP kopyası ile doğrulanmalıdır.
     """
     D = max(1e-6, run_od_mm or 0.0)
     t_net = max(0.0, wt_net_mm or 0.0)
@@ -451,10 +461,22 @@ def calculate_hot_tap_safe_pressure(
 
     if allowable_mpa is not None:
         S_allow = max(0.0, allowable_mpa)
+        S_base_shell = S_allow
     else:
         S_allow = max(0.0, (smys_mpa or 0.0) * (F or 0.0) * (E or 0.0) * (T or 0.0))
+        # E is already in S_allow; the Shell term applies E exactly once.
+        S_base_shell = max(0.0, (smys_mpa or 0.0) * (F or 0.0) * (T or 0.0))
 
     p_safe = (2.0 * S_allow * t_eff / D) if D > 0.0 else 0.0
+
+    # Shell DEP 31.38.60.10-Gen / ASME B31.3 hot-tap (Y=0.4)
+    Y_haz = 0.4
+    shell_cap_mpa = 7.0
+    denom_shell = D - 2.0 * Y_haz * t_eff
+    p_shell_raw = (2.0 * S_base_shell * (E or 0.0) * t_eff / denom_shell) if denom_shell > 0.0 else 0.0
+    shell_capped = p_shell_raw > shell_cap_mpa
+    p_safe_shell = min(p_shell_raw, shell_cap_mpa)
+
     op = max(0.0, operating_pressure_mpa or 0.0)
     if op > 0.0:
         derating_ratio = p_safe / op
@@ -463,6 +485,11 @@ def calculate_hot_tap_safe_pressure(
 
     return {
         "P_safe_MPa": round(p_safe, 3),
+        "P_safe_shell_MPa": round(p_safe_shell, 3),
+        "Y_haz": Y_haz,
+        "shell_cap_MPa": shell_cap_mpa,
+        "shell_capped": shell_capped,
+        "method": "Shell DEP 31.38.60.10 / ASME B31.3 hot-tap (Y=0.4)",
         "t_effective_mm": round(t_eff, 3),
         "d_penetration_mm": d_pen,
         "t_net_mm": round(t_net, 3),
@@ -471,13 +498,18 @@ def calculate_hot_tap_safe_pressure(
         "operating_pressure_MPa": op,
         "derating_ratio": (round(derating_ratio, 3) if derating_ratio is not None else None),
         "pass": p_safe >= op,
+        "pass_shell": p_safe_shell >= op,
         "message": _vmsg(
             lang,
             f"t_eff = {t_net:.2f} - {d_pen:.1f} = {t_eff:.2f} mm; "
             f"P_safe = 2 × {S_allow:.0f} × {t_eff:.2f} / {D:.1f} = {p_safe:.2f} MPa. "
+            f"Shell/ASME B31.3 (Y=0.4) P_max = {p_safe_shell:.2f} MPa"
+            f"{' (7.0 MPa tavanına takıldı)' if shell_capped else ''}. "
             f"İşletme basıncı {op:.2f} MPa {'GÜVENLİ' if p_safe >= op else 'GÜVENLİ DEĞİL - basınç düşürülmelidir'}.",
             f"t_eff = {t_net:.2f} - {d_pen:.1f} = {t_eff:.2f} mm; "
             f"P_safe = 2 × {S_allow:.0f} × {t_eff:.2f} / {D:.1f} = {p_safe:.2f} MPa. "
+            f"Shell/ASME B31.3 (Y=0.4) P_max = {p_safe_shell:.2f} MPa"
+            f"{' (capped at 7.0 MPa)' if shell_capped else ''}. "
             f"Operating pressure {op:.2f} MPa is {'SAFE' if p_safe >= op else 'NOT SAFE - pressure must be reduced'}.",
         ),
     }

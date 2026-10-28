@@ -98,6 +98,39 @@ def build_css(accent: str = "green") -> str:
     }}
     .highlight-box h5 {{ margin: 0 0 4px 0; }}
     .rec-caption {{ opacity: 0.75; font-size: 0.85rem; }}
+    .step-bar {{
+        position: sticky;
+        top: 0;
+        z-index: 9999;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 4px;
+        margin: 0 0 12px 0;
+        background: var(--background-color, #ffffff);
+        border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+    }}
+    .step-bar .step-item {{
+        text-decoration: none;
+        color: var(--text-color, inherit);
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.35);
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 0.85rem;
+        line-height: 1.4;
+        white-space: nowrap;
+    }}
+    .step-bar .step-item:hover {{
+        border-color: var(--primary-color);
+    }}
+    .step-bar .step-item.active {{
+        background: var(--primary-color);
+        color: #ffffff;
+        border-color: var(--primary-color);
+        font-weight: 700;
+    }}
+    .step-bar .step-item.done {{ opacity: 0.85; }}
     .theme-chip {{
         display: inline-block;
         padding: 2px 8px;

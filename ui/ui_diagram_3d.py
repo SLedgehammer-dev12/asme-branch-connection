@@ -41,6 +41,121 @@ def _ring_trace(phi, x, y, z, color, width, name, hovertext):
     )
 
 
+def _solid_rgb(colorstr):
+    """'rgba(r,g,b,a)' veya '#hex' renk değerini opak 'rgb(r,g,b)' biçimine çevirir."""
+    c = (colorstr or "").strip()
+    if c.startswith("rgba(") and c.endswith(")"):
+        parts = c[5:-1].split(",")
+        try:
+            r = int(float(parts[0].strip()))
+            g = int(float(parts[1].strip()))
+            b = int(float(parts[2].strip()))
+            return f"rgb({r},{g},{b})"
+        except (ValueError, IndexError):
+            pass
+    h = c.lstrip("#")
+    if len(h) == 6:
+        try:
+            return f"rgb({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)})"
+        except ValueError:
+            pass
+    return "rgb(148,163,184)"
+
+
+def _add_2d_section_plane(fig, run_data, branch_data, analysis_res, pad_props,
+                          branch_angle_deg, fitting_type, op_type, r_h):
+    """2D kesit profilini 3D sahnenin y=0 düzlemine yarı saydam kesit kartı olarak yerleştirir.
+
+    Aynı 2D çizim fonksiyonuyla üretilen doldurulmuş bölgeleri (duvar, A1-A4, açıklık)
+    üçgenleştirip tek bir Mesh3d (yüz renkli) + tek bir kenar çizgisi izi olarak ekler.
+    """
+    try:
+        from ui.ui_diagram import create_cross_section_figure
+
+        fig2d = create_cross_section_figure(
+            run_data, branch_data, analysis_res,
+            pad_props=pad_props, weld_legs=None,
+            branch_angle_deg=branch_angle_deg, fitting_type=fitting_type,
+            d_hole_type=None, op_type=op_type,
+        )
+    except Exception:
+        return
+
+    all_x, all_y, all_z = [], [], []
+    all_i, all_j, all_k = [], [], []
+    face_colors = []
+    edge_x, edge_y, edge_z = [], [], []
+
+    for tr in fig2d.data:
+        if getattr(tr, "fill", None) != "toself":
+            continue
+        xs = list(tr.x or [])
+        ys = list(tr.y or [])
+        if len(xs) < 3:
+            continue
+        pts = list(zip(xs, ys))
+        if pts and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        n = len(pts)
+        if n < 3:
+            continue
+        base = len(all_x)
+        for px, py in pts:
+            all_x.append(px)
+            all_y.append(0.0)
+            all_z.append(py + r_h)
+        color = _solid_rgb(getattr(tr, "fillcolor", None))
+        for i in range(1, n - 1):
+            all_i.append(base)
+            all_j.append(base + i)
+            all_k.append(base + i + 1)
+            face_colors.append(color)
+        for px, py in pts:
+            edge_x.append(px)
+            edge_y.append(0.0)
+            edge_z.append(py + r_h)
+        edge_x.append(pts[0][0])
+        edge_y.append(0.0)
+        edge_z.append(pts[0][1] + r_h)
+        edge_x.append(None)
+        edge_y.append(None)
+        edge_z.append(None)
+
+    if not all_x:
+        return
+
+    plane_name = t("diagram.section_plane_name", "Kesit düzlemi (2D profil)")
+    fig.add_trace(go.Mesh3d(
+        x=all_x, y=all_y, z=all_z,
+        i=all_i, j=all_j, k=all_k,
+        facecolor=face_colors, flatshading=True,
+        opacity=0.45,
+        name=plane_name,
+        hoverinfo="text",
+        hovertext=plane_name,
+        showlegend=False,
+    ))
+    fig.add_trace(go.Scatter3d(
+        x=edge_x, y=edge_y, z=edge_z,
+        mode="lines",
+        line=dict(color="#0F172A", width=3),
+        name=plane_name,
+        hoverinfo="text",
+        hovertext=plane_name,
+        showlegend=True,
+    ))
+    fig.add_trace(go.Scatter3d(
+        x=[0.0], y=[0.0], z=[-r_h - 40.0],
+        mode="text",
+        text=[plane_name],
+        textfont=dict(size=12, color="#0F172A"),
+        name=plane_name,
+        hoverinfo="text",
+        hovertext=plane_name,
+        showlegend=False,
+    ))
+
+
 def create_3d_cad_model_figure(
     run_data: Dict[str, Any],
     branch_data: Dict[str, Any],
@@ -148,7 +263,7 @@ def create_3d_cad_model_figure(
     fig.add_trace(go.Surface(
         x=X_h, y=Y_h, z=Z_h,
         colorscale=[[0, "#64748B"], [0.5, "#94A3B8"], [1, "#CBD5E1"]],
-        showscale=False, opacity=0.92,
+        showscale=False, opacity=0.40,
         name=t("diagram.header_pipe_name", "Ana Hat (Header Pipe)"),
         hoverinfo="text",
         hovertext=t("diagram.header_pipe_hover", "Ana Boru (Header): OD = {run_od:.1f} mm, WT = {run_wt:.1f} mm", run_od=run_od, run_wt=run_wt),
@@ -355,7 +470,7 @@ def create_3d_cad_model_figure(
     fig.add_trace(go.Surface(
         x=X_b, y=Y_b, z=Z_b,
         colorscale=[[0, "#475569"], [0.5, "#64748B"], [1, "#94A3B8"]],
-        showscale=False, opacity=0.95,
+        showscale=False, opacity=0.60,
         name=t("diagram.branch_pipe_name", "Branşman (Branch Pipe)"),
         hoverinfo="text",
         hovertext=t("diagram.branch_pipe_hover", "Branşman: OD = {branch_od:.1f} mm, WT = {branch_wt:.1f} mm (Açı = {angle:.1f}°)", branch_od=branch_od, branch_wt=branch_wt, angle=beta_deg),
@@ -451,6 +566,14 @@ def create_3d_cad_model_figure(
             name=lab["name"], hoverinfo="text", hovertext=lab["text"],
             showlegend=True
         ))
+
+    # -------------------------------------------------------------
+    # 5b. KESİT DÜZLEMİ (y=0): 2D profil yarı saydam kesit kartı
+    # -------------------------------------------------------------
+    _add_2d_section_plane(
+        fig, run_data, branch_data, analysis_res, pad_props,
+        branch_angle_deg, fitting_type, op_type, r_h,
+    )
 
     # -------------------------------------------------------------
     # 6. 3D CAD LAYOUT & KAMERA

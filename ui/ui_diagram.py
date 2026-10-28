@@ -119,7 +119,7 @@ def create_cross_section_figure(
 
     fig.add_trace(go.Scatter(
         x=x_header_left, y=y_header_left,
-        fill="toself", fillcolor="rgba(148, 163, 184, 0.45)",
+        fill="toself", fillcolor="rgba(100, 116, 139, 0.40)",
         line=dict(color="#475569", width=2.5),
         name=t("diagram.header_wall", "Ana Boru Duvarı (Header Wall)"),
         hoverinfo="text",
@@ -135,11 +135,25 @@ def create_cross_section_figure(
 
     fig.add_trace(go.Scatter(
         x=x_header_right, y=y_header_right,
-        fill="toself", fillcolor="rgba(148, 163, 184, 0.45)",
+        fill="toself", fillcolor="rgba(100, 116, 139, 0.40)",
         line=dict(color="#475569", width=2.5),
         showlegend=False,
         hoverinfo="text",
         hovertext=t("diagram.header_wall_hover", "Ana Boru (Header): NPS OD = {run_od:.1f} mm, WT_net = {wt_h_net:.1f} mm", run_od=run_od, wt_h_net=wt_h_net)
+    ))
+
+    # Açıklık (opening): ana hat üst duvarında branşmanın geçtiği delik — beyaz
+    _open_top = y_center_h + r_h_out
+    _open_bot = y_center_h + r_h_in
+    fig.add_trace(go.Scatter(
+        x=[-r_hole, r_hole, r_hole, -r_hole, -r_hole],
+        y=[_open_bot, _open_bot, _open_top, _open_top, _open_bot],
+        fill="toself", fillcolor="rgba(255, 255, 255, 0.95)",
+        line=dict(color="#475569", width=1.5, dash="dash"),
+        name=t("diagram.d_hole_name", "d (Delik Çapı)"),
+        showlegend=False,
+        hoverinfo="text",
+        hovertext=t("diagram.d_hole_hover", "ASME B31.8 Para 831.4.1(c) Delik Çapı: {d_label}", d_label=t("diagram.d_hole_label", "d = {d:.1f} mm", d=d_hole))
     ))
 
     # -------------------------------------------------------------
@@ -322,8 +336,8 @@ def create_cross_section_figure(
         fig.add_trace(go.Scatter(
             x=x_pad_l + x_pad_l[::-1] + [x_pad_l[0]],
             y=y_pad_l_top + y_pad_l_bot[::-1] + [y_pad_l_top[0]],
-            fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
-            line=dict(color="#C2410C", width=2),
+            fill="toself", fillcolor="rgba(126, 34, 206, 0.85)",
+            line=dict(color="#7E22CE", width=2),
             name=t("diagram.a4_name", "A4: {pad_label} ({a4:.0f} mm²)", pad_label=pad_label, a4=A4),
             hoverinfo="text",
             hovertext=pad_hover
@@ -336,8 +350,8 @@ def create_cross_section_figure(
         fig.add_trace(go.Scatter(
             x=x_pad_r + x_pad_r[::-1] + [x_pad_r[0]],
             y=y_pad_r_top + y_pad_r_bot[::-1] + [y_pad_r_top[0]],
-            fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
-            line=dict(color="#C2410C", width=2),
+            fill="toself", fillcolor="rgba(126, 34, 206, 0.85)",
+            line=dict(color="#7E22CE", width=2),
             showlegend=False,
             hoverinfo="text",
             hovertext=pad_hover
@@ -378,8 +392,8 @@ def create_cross_section_figure(
     fig.add_trace(go.Scatter(
         x=[x_b_l_bot - w_inner, x_b_l_bot, x_b_l_bot],
         y=[w_base_y, w_base_y, w_base_y + w_inner],
-        fill="toself", fillcolor="rgba(147, 51, 234, 0.85)",
-        line=dict(color="#7E22CE", width=1.5),
+        fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
+        line=dict(color="#C2410C", width=1.5),
         name=t("diagram.a3_name", "A3: Kaynak Dikişi ({a3:.0f} mm²)", a3=analysis_res.get('A3', 0)),
         hoverinfo="text",
         hovertext=(
@@ -392,8 +406,8 @@ def create_cross_section_figure(
     fig.add_trace(go.Scatter(
         x=[x_b_r_bot, x_b_r_bot + w_inner, x_b_r_bot],
         y=[w_base_yr, w_base_yr, w_base_yr + w_inner],
-        fill="toself", fillcolor="rgba(147, 51, 234, 0.85)",
-        line=dict(color="#7E22CE", width=1.5),
+        fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
+        line=dict(color="#C2410C", width=1.5),
         showlegend=False,
         hoverinfo="text",
         hovertext=t("diagram.a3_hover_short", "A3 Kaynak Alanı = {a3:.1f} mm²", a3=analysis_res.get('A3', 0))
@@ -407,8 +421,8 @@ def create_cross_section_figure(
         fig.add_trace(go.Scatter(
             x=[x_pw_l - w_outer, x_pw_l, x_pw_l],
             y=[y_pw_l, y_pw_l, y_pw_l + t_pad],
-            fill="toself", fillcolor="rgba(147, 51, 234, 0.85)",
-            line=dict(color="#7E22CE", width=1.5),
+            fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
+            line=dict(color="#C2410C", width=1.5),
             showlegend=False,
             hoverinfo="text",
             hovertext=t("diagram.pad_outer_weld_hover", "Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)", w_outer=w_outer)
@@ -419,8 +433,8 @@ def create_cross_section_figure(
         fig.add_trace(go.Scatter(
             x=[x_pw_r, x_pw_r + w_outer, x_pw_r],
             y=[y_pw_r, y_pw_r, y_pw_r + t_pad],
-            fill="toself", fillcolor="rgba(147, 51, 234, 0.85)",
-            line=dict(color="#7E22CE", width=1.5),
+            fill="toself", fillcolor="rgba(234, 88, 12, 0.85)",
+            line=dict(color="#C2410C", width=1.5),
             showlegend=False,
             hoverinfo="text",
             hovertext=t("diagram.pad_outer_weld_hover", "Pad Dış Kaynak Dikişi (Bacak = {w_outer:.1f} mm)", w_outer=w_outer)
@@ -462,6 +476,28 @@ def create_cross_section_figure(
         _y_top = y_center_h + math.sqrt(max(0.0, (r_h_out + t_pad)**2 - _x_tp**2))
         _dim_line(_x_tp, _y_base, _x_tp, _y_top,
                   t("diagram.dim_t_p", "T_p = {t_pad:.2f} mm", t_pad=t_pad), "#C2410C")
+
+    # Ana hat dış çapı (OD_h) — sağ tarafta tam çap ölçü oku
+    _x_od = 0.72 * r_h_out
+    _dim_line(_x_od, y_center_h - r_h_out, _x_od, y_center_h + r_h_out,
+              t("diagram.dim_text_od", "OD {od:.0f} mm", od=run_od), "#475569")
+
+    # Branşman dış çapı (OD_b) — branşman üst ucunda yatay ölçü oku
+    _dim_line(x_b_l_top, y_b_l_top + 18.0, x_b_r_top, y_b_r_top + 18.0,
+              t("diagram.dim_text_od", "OD {od:.0f} mm", od=branch_od), "#64748B")
+
+    # Branşman açısı — eksen yanında açık açı etiketi
+    fig.add_trace(go.Scatter(
+        x=[x_b_r_top + 26.0], y=[y_b_r_top - 8.0],
+        mode="text",
+        text=[t("diagram.dim_text_angle", "Açı {angle:.0f}°", angle=beta_deg)],
+        textfont=dict(size=11, color="#EF4444"),
+        textposition="middle left",
+        name=t("diagram.dim_branch_angle", "Ebat: Branşman Açısı"),
+        showlegend=False,
+        hoverinfo="text",
+        hovertext=t("diagram.centerline_hover", "Branşman Eksen Açısı = {angle:.1f}°", angle=beta_deg)
+    ))
 
     # Eksen Çizgisi (Centerline - Kırmızı Çizgili)
     fig.add_trace(go.Scatter(
@@ -507,8 +543,8 @@ def create_cross_section_figure(
     # -------------------------------------------------------------
     _title_2d = t(
         "diagram.title_2d",
-        "<b>2D CAD Kesit ve Alan Telafisi Diyagramı</b> "
-        "(ASME B31.8-2025 Appendix F / Fig. I-1.1-1) — Açı: {angle:.1f}°",
+        "<b>ASME B31.8 2D Kesit — A1/A2/A3/A4 Takviye Bölgeleri</b> "
+        "(Appendix F / Fig. I-1.1-1) — Açı: {angle:.1f}°",
         angle=beta_deg,
     )
     if fitting_type:
@@ -522,6 +558,19 @@ def create_cross_section_figure(
             text=_title_2d,
             font=dict(size=15, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
         ),
+        annotations=[
+            dict(
+                text=t(
+                    "diagram.a_legend_caption",
+                    "A1 = ana hat fazlalığı · A2 = branşman fazlalığı · A3 = kaynak metali · A4 = pad/manşon",
+                ),
+                xref="paper", yref="paper",
+                x=0.5, y=0.985,
+                xanchor="center", yanchor="top",
+                showarrow=False,
+                font=dict(size=10.5, color="#64748B", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"),
+            )
+        ],
         xaxis=dict(
             title=t("diagram.axis_width", "Genişlik (mm)"),
             scaleanchor="y",

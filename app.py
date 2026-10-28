@@ -160,6 +160,22 @@ if "logbook" not in st.session_state:
 # Kayıtlı girdileri widget'lar oluşturulmadan önce seed et (tek seferlik)
 _preapply_saved_inputs()
 
+# --- DEEP-LINK NAVIGATION (?step=N) ---
+_step_param = st.query_params.get("step")
+if _step_param in ("1", "2", "3"):
+    _target = int(_step_param)
+    _has_geometry = bool(st.session_state.get("run_data")) and bool(st.session_state.get("branch_data"))
+    _has_results = (
+        st.session_state.get("analysis_results") is not None
+        and st.session_state.get("dm_results") is not None
+    )
+    if _target in (2, 3) and not _has_geometry:
+        _target = 1
+    elif _target == 3 and not _has_results:
+        _target = 2
+    st.session_state.step = _target
+    st.query_params.clear()
+
 # --- UI SETUP ---
 icon_file = "assets/app_icon.png"
 st.set_page_config(
@@ -387,36 +403,40 @@ st.markdown("---")
 
 
 # --- STATE MACHINE LOGIC ---
+def _render_step_progress_bar():
+    """Sticky, clickable 3-step progress bar (HTML) with anchor navigation."""
+    current = int(st.session_state.get("step", 1))
+    names = [s.strip() for s in t("app.step_names").split(",")]
+    emojis = ["1️⃣", "2️⃣", "3️⃣"]
+    items = []
+    for i in range(3):
+        label = f"{emojis[i]} {names[i]}"
+        if i + 1 < current:
+            cls = "step-item done"
+            label += " ✅"
+        elif i + 1 == current:
+            cls = "step-item active"
+        else:
+            cls = "step-item"
+        items.append(
+            f'<a class="{cls}" href="?step={i + 1}#step-{i + 1}">{escape(label)}</a>'
+        )
+    st.markdown(
+        f'<nav class="step-bar" role="navigation" aria-label="{escape(t("app.step_names"))}">{"".join(items)}</nav>',
+        unsafe_allow_html=True,
+    )
+
+
 def run_application():
     """
     Centralized State Machine to control the application flow.
     """
-    current_step = st.session_state.get("step", 1)
-
-    # Progress indicator
-    steps = t("app.step_names").split(",")
-    step_labels = ["1️⃣ " + steps[0], "2️⃣ " + steps[1], "3️⃣ " + steps[2]]
-
-    if current_step == 1:
-        step_idx = 0
-    elif current_step == 2:
-        step_idx = 1
-    else:
-        step_idx = 2
-
-    st.progress((step_idx + 1) / 3)
-    cols = st.columns(3)
-    for i, label in enumerate(step_labels):
-        if i < step_idx:
-            cols[i].markdown(f"~~{label}~~ ✅")
-        elif i == step_idx:
-            cols[i].markdown(f"**{label}**")
-        else:
-            cols[i].markdown(f"*{label}*")
+    _render_step_progress_bar()
 
     st.markdown("---")
     # Step 1: Input & Initial Recommendations
     if st.session_state.step == 1:
+        st.markdown('<div id="step-1"></div>', unsafe_allow_html=True)
         st.header(t("app.step1_header"))
         st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
         render_step1_recommendations(
@@ -430,6 +450,7 @@ def run_application():
 
     # Step 2: Core Analysis & Results Display
     elif st.session_state.step == 2:
+        st.markdown('<div id="step-2"></div>', unsafe_allow_html=True)
         st.header(t("app.step2_header"))
         st.caption(t("ux1.step2_caption", "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın."))
 
@@ -461,6 +482,7 @@ def run_application():
 
     # Step 3: Completion/Review — temiz sonuç ve raporlama ekranı
     elif st.session_state.step == 3:
+        st.markdown('<div id="step-3"></div>', unsafe_allow_html=True)
         st.header(t("app.step3_header"))
         st.caption(t("app.step3_caption"))
 

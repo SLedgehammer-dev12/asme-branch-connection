@@ -278,6 +278,7 @@
   "diagram.a4_hover_pad": "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, D_pad = {d_pad:.1f} mm)",
   "diagram.a4_hover_sleeve": "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, boy = {d_pad:.1f} mm)",
   "diagram.a4_name": "A4: {pad_label} ({a4:.0f} mm²)",
+  "diagram.a_legend_caption": "A1 = ana hat fazlalığı · A2 = branşman fazlalığı · A3 = kaynak metali · A4 = pad/manşon",
   "diagram.appendix_f_hover": "Appendix F manşon bölgesi: L = {d_pad:.0f} mm (2 × d_hole = {d2:.0f} mm)",
   "diagram.appendix_f_len_text": "Manşon boyu L = {d_pad:.0f} mm (Appendix F: 2d)",
   "diagram.appendix_f_zone": "Appendix F Manşon Bölgesi (2d)",
@@ -334,6 +335,7 @@
   "diagram.saddle_name": "Saddle (Yarım Eyer Manşonu)",
   "diagram.saddle_weld": "Saddle Boyuna Kaynağı",
   "diagram.saddle_weld_hover": "Saddle kenar boyuna kaynağı",
+  "diagram.section_plane_name": "Kesit düzlemi (2D profil)",
   "diagram.sleeve_circ_weld": "Manşon Uç Çevresel Kaynağı",
   "diagram.sleeve_circ_weld_hover": "Manşon uç çevresel (circumferential) kaynağı",
   "diagram.sleeve_hover": "{split_label} manşon: T_sleeve = {t_sleeve:.1f} mm, Boy = {l_sleeve:.0f} mm (Appendix F 2d = {d2:.0f} mm)",
@@ -350,7 +352,7 @@
   "diagram.split_label_reinforce": "Takviye",
   "diagram.tee_neck_end": "Tee Boyun Ucu",
   "diagram.tee_neck_end_hover": "Welding tee branşman namlusu başlangıcı",
-  "diagram.title_2d": "<b>2D CAD Kesit ve Alan Telafisi Diyagramı</b> (ASME B31.8-2025 Appendix F / Fig. I-1.1-1) — Açı: {angle:.1f}°",
+  "diagram.title_2d": "<b>ASME B31.8 2D Kesit — A1/A2/A3/A4 Takviye Bölgeleri</b> (Appendix F / Fig. I-1.1-1) — Açı: {angle:.1f}°",
   "diagram.title_3d": "<b>3D CAD İnteraktif Boru & Branşman Modeli</b> — {run_od:.0f} mm × {branch_od:.0f} mm (Açı: {angle:.1f}°)",
   "diagram.title_exempt": " | Muaf 831.4.2",
   "diagram.weep_hover": "Takviye Pedi Gaz Tahliye Deliği (Weep Hole - ASME B31.8 831.4.1(c))",
@@ -411,5 +413,12 @@
   "ux4.diag_3d_caption": "Bu model boru/branşman geometrisini ve fitting yerleşimini gösterir; ölçüler şematik ve mm cinsindendir, imalat öncesi üretici çizimiyle doğrulayın.",
   "ux4.a_avail_help": "Mevcut alan = A1 + A2 + A3 + A4; gerekli alanı karşılamalıdır.",
   "ux5.howto_title": "ℹ️ 3 adımda kullanım ve terimler",
-  "ux5.howto_body": "**3 adımda kullanım**\n1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.\n2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.\n3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.\n\n**Terimler**\n- **A_req / A_avail:** Gerekli / mevcut takviye alanı.\n- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).\n- **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).\n- **L_eff:** Etkin takviye zonu uzunluğu.\n- **SIF:** Gerilme yoğunlaşma faktörü.\n- **MAOP:** İzin verilen maksimum işletme basıncı.\n- **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı."
+  "ux5.howto_body": "**3 adımda kullanım**\n1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.\n2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.\n3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.\n\n**Terimler**\n- **A_req / A_avail:** Gerekli / mevcut takviye alanı.\n- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).\n- **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).\n- **L_eff:** Etkin takviye zonu uzunluğu.\n- **SIF:** Gerilme yoğunlaşma faktörü.\n- **MAOP:** İzin verilen maksimum işletme basıncı.\n- **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı.",
+
+  "ux15.selected_repr": "Seçilen fitting teknik temsili: {name}",
+  "ux15.rec_repr": "Teknik temsil (öneri): {name}",
+  "ux15.hot_tap_max_p": "Operasyon sırasında maks. basınç (P_safe)",
+  "ux15.hot_tap_method": "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; üst sınır 7.0 MPa(g). Konservatif Barlow: {barlow}.",
+  "ux15.hot_tap_reduce": "İşletme basıncı {op}; kaynak sırasında izin verilen maks. basınç {p}. Operasyon öncesi basıncı en az {p} değerine düşürün.",
+  "ux15.hot_tap_ok": "İşletme basıncı, kaynak sırasında izin verilen maks. basıncın altında."
 }

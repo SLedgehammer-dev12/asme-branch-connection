@@ -278,6 +278,7 @@
   "diagram.a4_hover_pad": "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, D_pad = {d_pad:.1f} mm)",
   "diagram.a4_hover_sleeve": "A4 = {a4:.1f} mm² ({pad_label}: T = {t_pad:.1f} mm, length = {d_pad:.1f} mm)",
   "diagram.a4_name": "A4: {pad_label} ({a4:.0f} mm²)",
+  "diagram.a_legend_caption": "A1 = header excess · A2 = branch excess · A3 = weld metal · A4 = pad/sleeve",
   "diagram.appendix_f_hover": "Appendix F sleeve zone: L = {d_pad:.0f} mm (2 × d_hole = {d2:.0f} mm)",
   "diagram.appendix_f_len_text": "Sleeve length L = {d_pad:.0f} mm (Appendix F: 2d)",
   "diagram.appendix_f_zone": "Appendix F Sleeve Zone (2d)",
@@ -334,6 +335,7 @@
   "diagram.saddle_name": "Saddle (Half-Saddle Sleeve)",
   "diagram.saddle_weld": "Saddle Longitudinal Weld",
   "diagram.saddle_weld_hover": "Saddle edge longitudinal weld",
+  "diagram.section_plane_name": "Section plane (2D profile)",
   "diagram.sleeve_circ_weld": "Sleeve End Circumferential Weld",
   "diagram.sleeve_circ_weld_hover": "Sleeve end circumferential weld",
   "diagram.sleeve_hover": "{split_label} sleeve: T_sleeve = {t_sleeve:.1f} mm, Length = {l_sleeve:.0f} mm (Appendix F 2d = {d2:.0f} mm)",
@@ -350,7 +352,7 @@
   "diagram.split_label_reinforce": "Reinforcement",
   "diagram.tee_neck_end": "Tee Neck End",
   "diagram.tee_neck_end_hover": "Welding tee branch stub start",
-  "diagram.title_2d": "<b>2D CAD Cross-Section & Area Replacement Diagram</b> (ASME B31.8-2025 Appendix F / Fig. I-1.1-1) — Angle: {angle:.1f}°",
+  "diagram.title_2d": "<b>ASME B31.8 2D Cross-Section — A1/A2/A3/A4 Reinforcement Zones</b> (Appendix F / Fig. I-1.1-1) — Angle: {angle:.1f}°",
   "diagram.title_3d": "<b>3D CAD Interactive Pipe & Branch Model</b> — {run_od:.0f} mm × {branch_od:.0f} mm (Angle: {angle:.1f}°)",
   "diagram.title_exempt": " | Exempt 831.4.2",
   "diagram.weep_hover": "Reinforcing Pad Gas Relief Hole (Weep Hole - ASME B31.8 831.4.1(c))",
@@ -411,5 +413,12 @@
   "ux4.diag_3d_caption": "This model shows the run/branch geometry and fitting placement; dimensions are schematic and in mm—verify against the manufacturer drawing before fabrication.",
   "ux4.a_avail_help": "Available area = A1 + A2 + A3 + A4; it must meet the required area.",
   "ux5.howto_title": "ℹ️ How to use in 3 steps & terms",
-  "ux5.howto_body": "**How to use in 3 steps**\n1. **Inputs:** Enter header/branch pipe properties, pressure and design factors.\n2. **Fitting:** Pick a connection type from the decision-matrix recommendations; enter weld/pad dimensions.\n3. **Results:** Read area replacement and safety checks; download the HTML/PDF report.\n\n**Terms**\n- **A_req / A_avail:** Required / available reinforcement area.\n- **d/D:** Branch-to-header diameter ratio (selects the decision-matrix cell).\n- **Stress ratio:** Hoop stress / SMYS (higher = more critical).\n- **L_eff:** Effective reinforcement zone length.\n- **SIF:** Stress intensification factor.\n- **MAOP:** Maximum allowable operating pressure.\n- **Hot Tap:** Live connection on a pressurized line."
+  "ux5.howto_body": "**How to use in 3 steps**\n1. **Inputs:** Enter header/branch pipe properties, pressure and design factors.\n2. **Fitting:** Pick a connection type from the decision-matrix recommendations; enter weld/pad dimensions.\n3. **Results:** Read area replacement and safety checks; download the HTML/PDF report.\n\n**Terms**\n- **A_req / A_avail:** Required / available reinforcement area.\n- **d/D:** Branch-to-header diameter ratio (selects the decision-matrix cell).\n- **Stress ratio:** Hoop stress / SMYS (higher = more critical).\n- **L_eff:** Effective reinforcement zone length.\n- **SIF:** Stress intensification factor.\n- **MAOP:** Maximum allowable operating pressure.\n- **Hot Tap:** Live connection on a pressurized line.",
+
+  "ux15.selected_repr": "Selected fitting technical representation: {name}",
+  "ux15.rec_repr": "Technical representation (recommendation): {name}",
+  "ux15.hot_tap_max_p": "Max. pressure during operation (P_safe)",
+  "ux15.hot_tap_method": "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; upper cap 7.0 MPa(g). Conservative Barlow: {barlow}.",
+  "ux15.hot_tap_reduce": "Operating pressure {op}; max. permitted pressure during welding {p}. Reduce the pressure to at least {p} before operation.",
+  "ux15.hot_tap_ok": "Operating pressure is below the max. permitted pressure during welding."
 }

@@ -89,6 +89,68 @@ class TestHotTapSafePressure:
         deep = calculate_hot_tap_safe_pressure(360.0, 609.6, 10.0, d_pen_mm=3.0, E=1.0, F=0.72, T=1.0)
         assert deep["P_safe_MPa"] < shallow["P_safe_MPa"]
 
+    # --- Shell DEP 31.38.60.10 / ASME B31.3 hot-tap (Y=0.4) extension ---
+
+    def test_shell_formula_exact_24_inch(self):
+        """Shell formülü: P = 2*S_allow*E*t_eff / (D - 2*0.4*t_eff) — elle hesaplanan değer."""
+        # 24" (D=609.6), Grade B (SMYS=241), F=0.5 → S_allow=120.5
+        # t_eff = 9.525 - 2.0 = 7.525; denom = 609.6 - 2*0.4*7.525 = 603.58
+        # P_shell = 2 * 120.5 * 1.0 * 7.525 / 603.58 = 3.0046... → round(3.005)
+        res = calculate_hot_tap_safe_pressure(
+            smys_mpa=241.0, run_od_mm=609.6, wt_net_mm=9.525,
+            d_pen_mm=2.0, E=1.0, F=0.5, T=1.0,
+        )
+        assert res["P_safe_shell_MPa"] == pytest.approx(3.005, abs=0.001)
+        assert res["Y_haz"] == 0.4
+        assert res["shell_cap_MPa"] == 7.0
+        assert res["shell_capped"] is False
+        assert "Shell" in res["method"]
+
+    def test_shell_applies_e_once(self):
+        """E, S_allow içinde bir kez; Shell teriminde ikinci kez çarpılmamalı."""
+        # S_base = 241*0.5*1.0 = 120.5; t_eff=7.525; denom=603.58
+        # P_shell = 2*120.5*0.8*7.525/603.58 = 2.404 (E² olsaydı 1.923)
+        res = calculate_hot_tap_safe_pressure(
+            smys_mpa=241.0, run_od_mm=609.6, wt_net_mm=9.525,
+            d_pen_mm=2.0, E=0.8, F=0.5, T=1.0,
+        )
+        assert res["P_safe_shell_MPa"] == pytest.approx(2.404, abs=0.001)
+
+    def test_shell_formula_caps_at_7_mpa(self):
+        """Ham Shell değeri 7.0 MPa'ı aşarsa 7.0'a sabitlenir ve shell_capped=True olur."""
+        # 24", X52 (SMYS=360), F=0.72 → S_allow=259.2; t_eff=10.7; denom=601.04
+        # P_shell_raw = 2*259.2*1.0*10.7/601.04 = 9.229 → tavan 7.0
+        res = calculate_hot_tap_safe_pressure(
+            smys_mpa=360.0, run_od_mm=609.6, wt_net_mm=12.7,
+            d_pen_mm=2.0, E=1.0, F=0.72, T=1.0,
+        )
+        assert res["P_safe_shell_MPa"] == 7.0
+        assert res["shell_capped"] is True
+        # Barlow değeri tavan uygulanmadan bağımsız kalmalı (regresyon)
+        assert res["P_safe_MPa"] == pytest.approx(9.099, abs=0.001)
+
+    def test_shell_formula_degenerate_denominator_returns_zero(self):
+        """D - 2*0.4*t_eff <= 0 olduğunda Shell değeri 0.0 döner, exception yok."""
+        # t_eff=800 → denom = 609.6 - 0.8*800 = -30.4 <= 0
+        res = calculate_hot_tap_safe_pressure(
+            smys_mpa=360.0, run_od_mm=609.6, wt_net_mm=802.0,
+            d_pen_mm=2.0, E=1.0, F=0.72, T=1.0,
+        )
+        assert res["P_safe_shell_MPa"] == 0.0
+        assert res["shell_capped"] is False
+        # Barlow hesabı sıfıra bölünmeden etkilenmez ve pozitif kalır
+        assert res["P_safe_MPa"] > 0.0
+
+    def test_safe_pressure_barlow_unchanged(self):
+        """P_safe_MPa eski Barlow değerini korur (Shell eklentisinden etkilenmez)."""
+        res = calculate_hot_tap_safe_pressure(
+            smys_mpa=241.0, run_od_mm=609.6, wt_net_mm=9.525,
+            d_pen_mm=2.0, E=1.0, F=0.5, T=1.0,
+        )
+        # P_safe = 2 * S_allow * t_eff / D = 2*120.5*7.525/609.6 = 2.975
+        assert res["P_safe_MPa"] == pytest.approx(2.975, abs=0.001)
+        assert res["P_safe_shell_MPa"] != res["P_safe_MPa"]
+
 
 class TestHotTapFlowAndCooling:
     def test_gas_range_ok(self):

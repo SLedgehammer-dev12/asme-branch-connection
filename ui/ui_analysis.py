@@ -3,6 +3,7 @@ UI Analiz Bölümleri - ASME B31.8 Pipeline Designer
 """
 
 import logging
+import os
 import re
 from datetime import datetime
 
@@ -18,7 +19,7 @@ from engine import (
 )
 from ui.ui_diagram import create_cross_section_figure
 from ui.ui_diagram_3d import create_3d_cad_model_figure
-from ui.ui_utils import show_engine_messages, render_trace_block
+from ui.ui_utils import show_engine_messages, render_trace_block, fitting_asset_path
 from engine_math import compare_scenarios
 from units import UnitSystem, length_mm_to_in, length_in_to_mm, pressure_from_mpa, pressure_to_mpa
 from reporting.pdf import ReportMeta, build_pdf_report
@@ -438,18 +439,36 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.markdown("##### 🔥 Hot Tap Güvenlik & Basınç Analizi (API RP 2201 / Battelle)")
             c1, c2 = st.columns(2)
             with c1:
-                p_safe_val = ht.get('P_safe_MPa')
-                p_safe_str = us.fmt_pressure(p_safe_val) if isinstance(p_safe_val, (int, float)) else f"{p_safe_val} MPa"
+                p_shell = ht.get("P_safe_shell_MPa", ht.get("P_safe_MPa", 0))
+                p_shell_str = us.fmt_pressure(p_shell) if isinstance(p_shell, (int, float)) else f"{p_shell} MPa"
                 t_eff_val = ht.get('t_effective_mm')
                 t_eff_str = us.fmt_length(t_eff_val) if isinstance(t_eff_val, (int, float)) else f"{t_eff_val} mm"
-                st.metric("Güvenli Maks. Basınç (P_safe)", p_safe_str,
-                          help="P_safe = 2 × S_allow × (t_net − d_pen) / D")
+                st.metric(
+                    t("ux15.hot_tap_max_p", "Operasyon sırasında maks. basınç (P_safe)"),
+                    p_shell_str,
+                    help="P_safe = 2 × S_allow × (t_net − d_pen) / D",
+                )
+                st.caption(
+                    t(
+                        "ux15.hot_tap_method",
+                        "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; üst sınır 7.0 MPa(g). Konservatif Barlow: {barlow} MPa.",
+                        barlow=us.fmt_pressure(ht.get('P_safe_MPa', 0)),
+                    )
+                )
                 st.metric("Etkili Kalan Kalınlık (t_eff)", t_eff_str)
                 st.metric("Basınç Derating Oranı", f"{ht.get('derating_ratio','-')}x")
-                if not ht.get("pass", False):
-                    st.error("❌ İşletme basıncı P_safe'i aşıyor — canlı hat kaynağı öncesi basınç düşürme GEREKLİ.")
+                op_p = ht.get("operating_pressure_MPa", 0.0)
+                if op_p > p_shell:
+                    st.info(
+                        t(
+                            "ux15.hot_tap_reduce",
+                            "İşletme basıncı {op}; kaynak sırasında izin verilen maks. basınç {p}. Operasyon öncesi basıncı en az {p} değerine düşürün.",
+                            op=us.fmt_pressure(op_p),
+                            p=us.fmt_pressure(p_shell),
+                        )
+                    )
                 else:
-                    st.success("✅ İşletme basıncı, kaynak sırasındaki güvenli basınç altında.")
+                    st.success(t("ux15.hot_tap_ok", "İşletme basıncı, kaynak sırasında izin verilen maks. basıncın altında."))
             with c2:
                 preheat_val = ht.get('preheat_min_c', '-')
                 if isinstance(preheat_val, (int, float)):
@@ -720,6 +739,15 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         help=t("ux6.select_fitting_help", "⭐ işaretli tipler karar matrisi önerileridir. Farklı bir tip seçerseniz gerekçenizi rapora not edin."),
     )
     st.session_state.selected_fitting = selected_fitting
+
+    # Seçilen fitting'in teknik temsili (c2 sütunu)
+    _sel_asset = fitting_asset_path(selected_fitting)
+    if _sel_asset and os.path.exists(_sel_asset):
+        c2.image(
+            _sel_asset,
+            caption=t("ux15.selected_repr", "Seçilen fitting teknik temsili: {name}", name=selected_fitting),
+            width="stretch",
+        )
 
     # d_hole tipi artık Aşama 1'de seçilir (session_state / extra_kwargs)
     d_hole_type = st.session_state.get("d_hole_type") or extra_kwargs.get("d_hole_type") or "ID"
