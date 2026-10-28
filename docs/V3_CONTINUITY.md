@@ -52,6 +52,11 @@ V3 tarafinda su gelistirme aktif durumda:
 
 ## Last Completed Work
 
+Ek UX duzeltmesi (2026-10-26, devam 10):
+
+1. Logbook/JSON yuklemesinde boru secim kutulari (standard/grade/NPS/WT/seam) yuklenen veriyle senkronlanir; geometri forma yansir.
+2. Dogrulama: 629/629 PASSED.
+
 Ek UX donguleri (2026-10-26, devam 9):
 
 1. Karar matrisine "nasil okunur?" rehberi eklendi (eksenler, bolgeler, ★, en kisitlayici bolge) (`ux13.*`).

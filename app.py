@@ -17,10 +17,38 @@ if not logging.getLogger().handlers:
 from ui.ui_inputs import render_pipe_inputs, render_sidebar_settings, render_technical_inputs
 from ui.ui_recommendations import render_step1_recommendations, render_step2_recommendations
 from ui.ui_analysis import render_fitting_analysis, render_analysis_results
-from ui.ui_utils import validate_saved_inputs
+from ui.ui_utils import validate_saved_inputs, get_wt_options, parse_wt
+import engine
+import fitting_database as db
 from ui.ui_update import render_update_section
 from ui.theme import apply_theme, render_theme_selector
 from logs.logbook_manager import LogbookManager
+
+def _apply_pipe_widget_state(data, std_key, grade_key, nps_key, wt_key, seam_key):
+    """Seed pipe selectboxes from loaded data before they are instantiated."""
+    if not isinstance(data, dict):
+        return
+    std = data.get("Standard")
+    grade = data.get("Grade")
+    nps = data.get("NPS")
+    if std in db.PIPE_MATERIALS_BY_STANDARD:
+        st.session_state[std_key] = std
+        if grade in db.PIPE_MATERIALS_BY_STANDARD.get(std, {}):
+            st.session_state[grade_key] = grade
+    if nps in db.get_sorted_nps_list() and nps in db.PIPE_SCHEDULES:
+        st.session_state[nps_key] = nps
+        wt = data.get("WT_mm")
+        if isinstance(wt, (int, float)):
+            match = next(
+                (o for o in get_wt_options(nps, db.PIPE_SCHEDULES) if abs(parse_wt(o) - float(wt)) < 0.01),
+                None,
+            )
+            if match:
+                st.session_state[wt_key] = match
+    seam = data.get("seam_type")
+    if seam in engine.JOINT_FACTORS:
+        st.session_state[seam_key] = seam
+
 
 # --- STATE MANAGEMENT ---
 # Initialize session state variables to control the application flow
@@ -167,6 +195,8 @@ with st.sidebar:
         # Widget oluşturulmadan önce session_state'e yazılır (radio key="d_hole_type")
         if "d_hole_type" in data:
             st.session_state["d_hole_type"] = data["d_hole_type"]
+        _apply_pipe_widget_state(data.get("run_data"), "rs", "rg", "rn", "rws", "r_seam")
+        _apply_pipe_widget_state(data.get("branch_data"), "bs", "bg", "bn", "bws", "b_seam")
         run_data = data.get("run_data", run_data)
         branch_data = data.get("branch_data", branch_data)
         st.session_state.saved_inputs = None
