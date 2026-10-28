@@ -4,7 +4,7 @@ UI Tavsiye Bölümleri - ASME B31.8 Pipeline Designer V3.1
 
 import streamlit as st
 from engine import PipelineExpertEngine, InputValidator
-from i18n import t
+from i18n import t, get_language
 from units import UnitSystem
 from ui.ui_utils import show_engine_messages, render_trace_block, render_recommendation_card
 from ui.ui_decision_matrix import (
@@ -86,6 +86,7 @@ def render_step1_recommendations(
                 location_class=location_class,
                 facility_type=facility_type,
                 seam_type=seam_type,
+                lang=get_language(),
             )
             dm_res = eng.evaluate_decision_matrix(run_data, branch_data)
             show_engine_messages(dm_res.get("messages", []))
@@ -216,6 +217,7 @@ def render_step2_recommendations(
             location_class=location_class,
             facility_type=facility_type,
             seam_type=seam_type,
+            lang=get_language(),
         )
         dm_res = temp_eng.evaluate_decision_matrix(run_data, branch_data)
 

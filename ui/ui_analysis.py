@@ -23,7 +23,7 @@ from engine_math import compare_scenarios
 from units import UnitSystem, length_mm_to_in, length_in_to_mm, pressure_from_mpa, pressure_to_mpa
 from reporting.pdf import ReportMeta, build_pdf_report
 from version import __version_label__
-from i18n import t
+from i18n import t, get_language
 import fitting_database as db
 
 FITTING_MATERIALS_DB = db.FITTING_MATERIALS_BY_STANDARD
@@ -55,6 +55,7 @@ def _cached_html_report(P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_te
         location_class=location_class, facility_type=facility_type, seam_type=seam_type,
         hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
         hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
+        lang="tr",
     )
     return eng.generate_html_report(
         run_data, branch_data, ar,
@@ -973,6 +974,7 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
             hot_tap_fluid=extra_kwargs.get("hot_tap_fluid", "gas"),
             hot_tap_d_pen_mm=extra_kwargs.get("hot_tap_d_pen_mm", 2.0),
             sleeve_pressure_containing=st.session_state.get("sleeve_pressure_containing", extra_kwargs.get("sleeve_pressure_containing", True)),
+            lang=get_language(),
         )
         # Analizde kullanılan geometriyi kalıcı hale getir (Step 3 bayat geometri önlemi)
         st.session_state.run_data = run_data

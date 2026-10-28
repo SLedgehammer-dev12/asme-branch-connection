@@ -1133,6 +1133,7 @@ class DecisionMatrixEvaluator:
         seam_type: Optional[str] = None,
         facility_type: Optional[str] = None,
         location_class: Optional[str] = None,
+        lang: str = "tr",
     ):
         """
         Args:
@@ -1147,6 +1148,7 @@ class DecisionMatrixEvaluator:
             seam_type: Boru dikiş tipi
             facility_type: Tesis tipi (kompresör istasyonu, geçiş vb.)
             location_class: Konum sınıfı (Class 1-4)
+            lang: "tr" veya "en" — kullanıcıya dönük mesajların dili
         """
         self.pressure_calc = pressure_calc
         self.CA_mm = CA_mm
@@ -1159,6 +1161,11 @@ class DecisionMatrixEvaluator:
         self.seam_type = seam_type
         self.facility_type = facility_type
         self.location_class = location_class
+        self.lang = lang
+
+    def _msg(self, tr: str, en: str) -> str:
+        """`lang == "en"` ise İngilizce, aksi halde Türkçe metni döndürür."""
+        return en if self.lang == "en" else tr
 
     def _add_message(self, level: str, text: str):
         """Dahili mesaj ekleme."""
@@ -1365,10 +1372,15 @@ class DecisionMatrixEvaluator:
         if self.design_temp > 232.0:            return {
                 "status": "FAIL",
                 "errors": [
-                    f"Tasarım sıcaklığı ({self.design_temp} °C) ASME B31.8 Table 841.1.8-1 "
-                    "sınırını (232 °C / 450 °F) aşmaktadır. Bu çelikler için bu sıcaklık üstünde "
-                    "tasarım yapılamaz; sürünme (creep) dirençli malzeme ve ayrı bir mühendislik "
-                    "değerlendirmesi gereklidir."
+                    self._msg(
+                        f"Tasarım sıcaklığı ({self.design_temp} °C) ASME B31.8 Table 841.1.8-1 "
+                        "sınırını (232 °C / 450 °F) aşmaktadır. Bu çelikler için bu sıcaklık üstünde "
+                        "tasarım yapılamaz; sürünme (creep) dirençli malzeme ve ayrı bir mühendislik "
+                        "değerlendirmesi gereklidir.",
+                        f"Design temperature ({self.design_temp} °C) exceeds the ASME B31.8 Table 841.1.8-1 "
+                        "limit (232 °C / 450 °F). Design above this temperature is not permitted for these "
+                        "steels; creep-resistant material and a separate engineering evaluation are required.",
+                    )
                 ],
                 "messages": list(self.messages),
                 "ClauseTrace": [],
@@ -1399,9 +1411,15 @@ class DecisionMatrixEvaluator:
         errors = []
         # (A) Fiziksel gecersizlikler -> hesap DURDURULUR
         if wt_h_net <= 0:
-            errors.append(f"Ana hat et kalinligi ({self.thickness_basis} bazda) korozyon payi icin yetersiz!")
+            errors.append(self._msg(
+                f"Ana hat et kalinligi ({self.thickness_basis} bazda) korozyon payi icin yetersiz!",
+                f"Main line wall thickness ({self.thickness_basis} basis) is insufficient for the corrosion allowance!",
+            ))
         if wt_b_net <= 0:
-            errors.append(f"Bransman et kalinligi ({self.thickness_basis} bazda) korozyon payi icin yetersiz!")
+            errors.append(self._msg(
+                f"Bransman et kalinligi ({self.thickness_basis} bazda) korozyon payi icin yetersiz!",
+                f"Branch wall thickness ({self.thickness_basis} basis) is insufficient for the corrosion allowance!",
+            ))
 
         # (B) Basinc dayanimi yetersizligi -> UYARI; hesap bilgilendirme amaciyla SURDURULUR
         pressure_adequate_h = wt_h_net >= t_req_h
@@ -1410,14 +1428,22 @@ class DecisionMatrixEvaluator:
         if not pressure_adequate_h:
             self._add_message(
                 "warning",
-                f"Ana hat basinc dayanimi yetersiz! (Gerekli net t: {t_req_h:.2f} mm, Mevcut net t: {wt_h_net:.2f} mm, E_h: {E_h:.2f}). "
-                "Hesaplama bilgilendirme amaciyla surduruldu; bu tasarim ASME B31.8 basinc dayanimi acisindan UYGUN DEGILDIR.",
+                self._msg(
+                    f"Ana hat basinc dayanimi yetersiz! (Gerekli net t: {t_req_h:.2f} mm, Mevcut net t: {wt_h_net:.2f} mm, E_h: {E_h:.2f}). "
+                    "Hesaplama bilgilendirme amaciyla surduruldu; bu tasarim ASME B31.8 basinc dayanimi acisindan UYGUN DEGILDIR.",
+                    f"Main line pressure capacity is inadequate! (Required net t: {t_req_h:.2f} mm, Available net t: {wt_h_net:.2f} mm, E_h: {E_h:.2f}). "
+                    "Calculation continued for information only; this design is NOT compliant with ASME B31.8 pressure capacity requirements.",
+                ),
             )
         if not pressure_adequate_b:
             self._add_message(
                 "warning",
-                f"Bransman basinc dayanimi yetersiz! (Gerekli net t: {t_req_b:.2f} mm, Mevcut net t: {wt_b_net:.2f} mm, E_b: {E_b:.2f}). "
-                "Hesaplama bilgilendirme amaciyla surduruldu; bu tasarim ASME B31.8 basinc dayanimi acisindan UYGUN DEGILDIR.",
+                self._msg(
+                    f"Bransman basinc dayanimi yetersiz! (Gerekli net t: {t_req_b:.2f} mm, Mevcut net t: {wt_b_net:.2f} mm, E_b: {E_b:.2f}). "
+                    "Hesaplama bilgilendirme amaciyla surduruldu; bu tasarim ASME B31.8 basinc dayanimi acisindan UYGUN DEGILDIR.",
+                    f"Branch pressure capacity is inadequate! (Required net t: {t_req_b:.2f} mm, Available net t: {wt_b_net:.2f} mm, E_b: {E_b:.2f}). "
+                    "Calculation continued for information only; this design is NOT compliant with ASME B31.8 pressure capacity requirements.",
+                ),
             )
 
         if errors:
@@ -1430,11 +1456,20 @@ class DecisionMatrixEvaluator:
         branch_od = InputValidator._finite_float(branch.get("OD_mm"))
         guard_errors = []
         if run_smys is None or run_smys <= 0:
-            guard_errors.append("Ana hat SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+            guard_errors.append(self._msg(
+                "Ana hat SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Main line SMYS must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
         if run_od is None or run_od <= 0:
-            guard_errors.append("Ana hat dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+            guard_errors.append(self._msg(
+                "Ana hat dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Main line outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
         if branch_od is None or branch_od <= 0:
-            guard_errors.append("Branşman dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).")
+            guard_errors.append(self._msg(
+                "Branşman dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Branch outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
         if guard_errors:
             return {"status": "FAIL", "errors": guard_errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
 
@@ -1444,8 +1479,12 @@ class DecisionMatrixEvaluator:
         if overstress:
             self._add_message(
                 "error",
-                f"KRITIK ASIRI GERILME: Hoop gerilme orani = {stress_ratio:.3f} (>1.0). Ana hat cidari basinc altinda "
-                "akma sinirini (SMYS) asiyor; karar matrisi en muhafazakar bolgeden secildi.",
+                self._msg(
+                    f"KRITIK ASIRI GERILME: Hoop gerilme orani = {stress_ratio:.3f} (>1.0). Ana hat cidari basinc altinda "
+                    "akma sinirini (SMYS) asiyor; karar matrisi en muhafazakar bolgeden secildi.",
+                    f"CRITICAL OVERSTRESS: Hoop stress ratio = {stress_ratio:.3f} (>1.0). Main line wall under pressure "
+                    "exceeds the yield strength (SMYS); decision matrix selected from the most conservative region.",
+                ),
             )
         # stress_ratio > 1.0 oldugunda DM kural eslesmesi icin 1.0'a klamp edilir (Stress_Ratio ciktisi gercek kalir)
         match_stress_ratio = min(stress_ratio, 1.0)
@@ -1824,6 +1863,7 @@ class PipelineExpertEngine:
         hot_tap_d_pen_mm: float = 2.0,
         hot_tap_fluid: str = "gas",
         sleeve_pressure_containing: bool = True,
+        lang: str = "tr",
     ):
         """
         Args:
@@ -1862,6 +1902,7 @@ class PipelineExpertEngine:
         self.hot_tap_d_pen_mm = hot_tap_d_pen_mm
         self.hot_tap_fluid = hot_tap_fluid
         self.sleeve_pressure_containing = bool(sleeve_pressure_containing)
+        self.lang = lang
 
         if isinstance(weld_legs, dict):
             self.weld_legs = dict(weld_legs)
@@ -1891,7 +1932,12 @@ class PipelineExpertEngine:
             seam_type=self.seam_type,
             facility_type=self.facility_type,
             location_class=self.location_class,
+            lang=self.lang,
         )
+
+    def _msg(self, tr: str, en: str) -> str:
+        """`lang == "en"` ise İngilizce, aksi halde Türkçe metni döndürür."""
+        return en if self.lang == "en" else tr
 
     def _add_message(self, level: str, text: str):
         """Dahili mesaj ekleme (analyze sırasında kullanılır)."""
@@ -1958,8 +2004,12 @@ class PipelineExpertEngine:
         if dm_res.get("status") == "WARNING":
             self._add_message(
                 "warning",
-                "Ana hat ve/veya bransman basinc dayanimi yetersiz oldugu icin bu alan telafisi analizi bilgilendirme "
-                "amacli surdurulmustur; sonuclar ASME B31.8 basinc dayanimi uygunluk onayi DEGILDIR.",
+                self._msg(
+                    "Ana hat ve/veya bransman basinc dayanimi yetersiz oldugu icin bu alan telafisi analizi bilgilendirme "
+                    "amacli surdurulmustur; sonuclar ASME B31.8 basinc dayanimi uygunluk onayi DEGILDIR.",
+                    "Because main line and/or branch pressure capacity is inadequate, this area replacement analysis has "
+                    "been continued for information only; the results are NOT an ASME B31.8 pressure capacity compliance approval.",
+                ),
             )
 
         t_req_h = dm_res["t_h_mm"]
@@ -1973,12 +2023,18 @@ class PipelineExpertEngine:
         d_hole, d_hole_basis = _compute_d_hole(branch, self.d_hole_type)
         if d_hole_basis == "ID":
             self._add_message(
-                "info", f"d_hole (Delik Çapı) iç çap (ID = {d_hole:.2f} mm) olarak (Set-On) hesaplandı."
+                "info", self._msg(
+                    f"d_hole (Delik Çapı) iç çap (ID = {d_hole:.2f} mm) olarak (Set-On) hesaplandı.",
+                    f"d_hole (opening diameter) calculated using inside diameter (ID = {d_hole:.2f} mm) as (Set-On).",
+                )
             )
         else:
             self._add_message(
                 "info",
-                f"A_req hesabında d_hole (Delik Çapı) dış çap (OD = {d_hole:.2f} mm) olarak (Set-In / Muhafazakar) hesaplandı.",
+                self._msg(
+                    f"A_req hesabında d_hole (Delik Çapı) dış çap (OD = {d_hole:.2f} mm) olarak (Set-In / Muhafazakar) hesaplandı.",
+                    f"d_hole (opening diameter) calculated using outside diameter (OD = {d_hole:.2f} mm) for A_req (Set-In / conservative).",
+                ),
             )
 
         # Açı, bölge limitleri, mukavemet ve A1/A2/A3 — propose_fitting_dimensions
@@ -1999,24 +2055,40 @@ class PipelineExpertEngine:
         if self.branch_angle_deg < 90.0:
             self._add_message(
                 "info",
-                f"Açılı bağlantı ({self.branch_angle_deg}°): Gerekli alan A_req = (d × t_h)/sin({self.branch_angle_deg}°) = {A_req:.1f} mm² (ASME B31.8 Para 831.4.1(b))."
+                self._msg(
+                    f"Açılı bağlantı ({self.branch_angle_deg}°): Gerekli alan A_req = (d × t_h)/sin({self.branch_angle_deg}°) = {A_req:.1f} mm² (ASME B31.8 Para 831.4.1(b)).",
+                    f"Angled connection ({self.branch_angle_deg}°): Required area A_req = (d × t_h)/sin({self.branch_angle_deg}°) = {A_req:.1f} mm² (ASME B31.8 Para 831.4.1(b)).",
+                ),
             )
             if beta_fea_warning:
                 self._add_message(
                     "error",
-                    f"CRITICAL ENGINEERING WARNING: Branşman açısı β = {self.branch_angle_deg}° < 45° olduğundan, "
-                    "birleşim noktasındaki yüksek gerilme konsantrasyonu nedeniyle ASME B31.8 Para 831.4.1(l) kapsamında "
-                    "bu tasarım bireysel mühendislik çalışması (individual study) gerektirir. Basit alan telafisi tek "
-                    "başına yeterli görülmez; Sonlu Elemanlar Analizi (FEA) veya özel takviyeli tasarım ile doğrulama "
-                    "önerilir (FEA şartı: repo mühendislik yorumu)."
+                    self._msg(
+                        f"CRITICAL ENGINEERING WARNING: Branşman açısı β = {self.branch_angle_deg}° < 45° olduğundan, "
+                        "birleşim noktasındaki yüksek gerilme konsantrasyonu nedeniyle ASME B31.8 Para 831.4.1(l) kapsamında "
+                        "bu tasarım bireysel mühendislik çalışması (individual study) gerektirir. Basit alan telafisi tek "
+                        "başına yeterli görülmez; Sonlu Elemanlar Analizi (FEA) veya özel takviyeli tasarım ile doğrulama "
+                        "önerilir (FEA şartı: repo mühendislik yorumu).",
+                        f"CRITICAL ENGINEERING WARNING: Because the branch angle β = {self.branch_angle_deg}° < 45°, "
+                        "the high stress concentration at the junction requires an individual engineering study under "
+                        "ASME B31.8 Para 831.4.1(l). Simple area replacement alone is not considered sufficient; "
+                        "verification by Finite Element Analysis (FEA) or a specially reinforced design is recommended "
+                        "(FEA requirement: repo engineering interpretation).",
+                    ),
                 )
             elif beta_weakening_warning:
                 self._add_message(
                     "warning",
-                    f"ASME B31.8-2025 Para 831.4.1(l): Branşman açısı β = {self.branch_angle_deg}° < 85° olan bağlantılar, "
-                    "açı küçüldükçe ilerleyici biçimde zayıflar. Bu tasarım bireysel mühendislik çalışması (individual "
-                    "study) gerektirir ve yapının doğal zayıflığını telafi edecek yeterli takviye sağlanmalıdır "
-                    "(repo yorumu: artırılmış takviye bölgesi / ilave alan telafisi değerlendirilmelidir)."
+                    self._msg(
+                        f"ASME B31.8-2025 Para 831.4.1(l): Branşman açısı β = {self.branch_angle_deg}° < 85° olan bağlantılar, "
+                        "açı küçüldükçe ilerleyici biçimde zayıflar. Bu tasarım bireysel mühendislik çalışması (individual "
+                        "study) gerektirir ve yapının doğal zayıflığını telafi edecek yeterli takviye sağlanmalıdır "
+                        "(repo yorumu: artırılmış takviye bölgesi / ilave alan telafisi değerlendirilmelidir).",
+                        f"ASME B31.8-2025 Para 831.4.1(l): Connections with a branch angle β = {self.branch_angle_deg}° < 85° "
+                        "weaken progressively as the angle decreases. This design requires an individual engineering study, "
+                        "and sufficient reinforcement must be provided to compensate for the inherent weakness of the "
+                        "structure (repo interpretation: an enlarged reinforcement zone / additional area replacement should be evaluated).",
+                    ),
                 )
 
         # Takviye Bölgesi Limitleri (L) — NOT: zon yaklaşımı repo mühendislik yorumudur;
@@ -2033,12 +2105,18 @@ class PipelineExpertEngine:
         if terms["a1_reason"] == "hot_tap":
             self._add_message(
                 "warning",
-                "A1 (Ana Hat Fazlalık Alanı): Hot Tap operasyonunda saha koşulları belirsizliği yüzünden güvenli tarafta kalmak için 0.0 kabul edildi.",
+                self._msg(
+                    "A1 (Ana Hat Fazlalık Alanı): Hot Tap operasyonunda saha koşulları belirsizliği yüzünden güvenli tarafta kalmak için 0.0 kabul edildi.",
+                    "A1 (main line excess area): taken as 0.0 to remain conservative because of field-condition uncertainty during Hot Tap operations.",
+                ),
             )
         elif terms["a1_reason"] == "insufficient":
             self._add_message(
                 "info",
-                f"A1 (Ana Hat Fazlalık Alanı): Ana hat net kalınlığı ({wt_h_net:.2f} mm), gerekli kalınlıktan ({t_req_h:.2f} mm) fazla olmadığı için A1 = 0.0 mm² olarak hesaplandı.",
+                self._msg(
+                    f"A1 (Ana Hat Fazlalık Alanı): Ana hat net kalınlığı ({wt_h_net:.2f} mm), gerekli kalınlıktan ({t_req_h:.2f} mm) fazla olmadığı için A1 = 0.0 mm² olarak hesaplandı.",
+                    f"A1 (main line excess area): main line net wall ({wt_h_net:.2f} mm) is not greater than the required thickness ({t_req_h:.2f} mm), so A1 = 0.0 mm².",
+                ),
             )
 
         # A2 (Branşman Boru Artı Alanı) - branşman zonu yüksekliği (L_2) ile
@@ -2064,14 +2142,22 @@ class PipelineExpertEngine:
         if w_inner > 0 and w_inner < min_welds["w_inner_min"]:
             self._add_message(
                 "warning",
-                f"Kaynak Ölçüsü Uyarısı: Girilen branşman kaynak bacak boyu ({w_inner:.1f} mm), "
-                f"ASME B31.8-2025 Fig. I-1.1-1 gereği önerilen minimum boyuttan ({min_welds['w_inner_min']:.1f} mm = 3B/8, min 6.35 mm) küçüktür!"
+                self._msg(
+                    f"Kaynak Ölçüsü Uyarısı: Girilen branşman kaynak bacak boyu ({w_inner:.1f} mm), "
+                    f"ASME B31.8-2025 Fig. I-1.1-1 gereği önerilen minimum boyuttan ({min_welds['w_inner_min']:.1f} mm = 3B/8, min 6.35 mm) küçüktür!",
+                    f"Weld size warning: the entered branch weld leg ({w_inner:.1f} mm) is smaller than the recommended "
+                    f"minimum per ASME B31.8-2025 Fig. I-1.1-1 ({min_welds['w_inner_min']:.1f} mm = 3B/8, min 6.35 mm)!",
+                ),
             )
         if self.pad_props.get("has_pad") and w_outer > 0 and w_outer < min_welds["w_outer_min"]:
             self._add_message(
                 "warning",
-                f"Kaynak Ölçüsü Uyarısı: Girilen pad dış kaynak bacak boyu ({w_outer:.1f} mm), "
-                f"ASME B31.8-2025 Fig. I-1.1-2 gereği önerilen minimum boyuttan ({min_welds['w_outer_min']:.1f} mm) küçüktür!"
+                self._msg(
+                    f"Kaynak Ölçüsü Uyarısı: Girilen pad dış kaynak bacak boyu ({w_outer:.1f} mm), "
+                    f"ASME B31.8-2025 Fig. I-1.1-2 gereği önerilen minimum boyuttan ({min_welds['w_outer_min']:.1f} mm) küçüktür!",
+                    f"Weld size warning: the entered pad outer weld leg ({w_outer:.1f} mm) is smaller than the recommended "
+                    f"minimum per ASME B31.8-2025 Fig. I-1.1-2 ({min_welds['w_outer_min']:.1f} mm)!",
+                ),
             )
 
         if self.pad_props.get("has_pad"):
@@ -2089,15 +2175,23 @@ class PipelineExpertEngine:
             if D_pad > (header_circ / 2.0):
                 self._add_message(
                     "warning",
-                    "Pad genişliği ana boru çevresinin yarısını aşıyor! "
-                    "Full Encirclement Split Tee kullanımı değerlendirilmelidir.",
+                    self._msg(
+                        "Pad genişliği ana boru çevresinin yarısını aşıyor! "
+                        "Full Encirclement Split Tee kullanımı değerlendirilmelidir.",
+                        "Pad width exceeds half the main pipe circumference! "
+                        "Use of a Full Encirclement Split Tee should be considered.",
+                    ),
                 )
 
             # Weep hole şartnamesi
             self._add_message(
                 "info",
-                "ASME B31.8 Para 831.4.2 & API 1104: Takviye pedi üzerinde kaynak esnasında gaz tahliyesi "
-                "ve işletmede kaçak tespiti için 1/8\" - 1/4\" (3-6 mm) çapında vent deliği (weep hole) bulunmalıdır."
+                self._msg(
+                    "ASME B31.8 Para 831.4.2 & API 1104: Takviye pedi üzerinde kaynak esnasında gaz tahliyesi "
+                    "ve işletmede kaçak tespiti için 1/8\" - 1/4\" (3-6 mm) çapında vent deliği (weep hole) bulunmalıdır.",
+                    "ASME B31.8 Para 831.4.2 & API 1104: a vent hole (weep hole) of 1/8\" - 1/4\" (3-6 mm) diameter "
+                    "must be provided on the reinforcement pad for gas relief during welding and leak detection in service.",
+                ),
             )
 
             A4 = 2.0 * W_p * T_s * f_sleeve
@@ -2109,13 +2203,20 @@ class PipelineExpertEngine:
             if wt_h_net < 4.8:
                 self._add_message(
                     "warning",
-                    f"API RP 2201 KRİTİK UYARI: Ana hat net et kalınlığı ({wt_h_net:.2f} mm) 4.8 mm (0.188 in) altındadır! "
-                    "Basınç altında canlı hat kaynağında yanma (burn-through) riski çok yüksektir. Özel düşük ısı girdili (<=0.8 kJ/mm) WPS zorunludur."
+                    self._msg(
+                        f"API RP 2201 KRİTİK UYARI: Ana hat net et kalınlığı ({wt_h_net:.2f} mm) 4.8 mm (0.188 in) altındadır! "
+                        "Basınç altında canlı hat kaynağında yanma (burn-through) riski çok yüksektir. Özel düşük ısı girdili (<=0.8 kJ/mm) WPS zorunludur.",
+                        f"API RP 2201 CRITICAL WARNING: main line net wall thickness ({wt_h_net:.2f} mm) is below 4.8 mm (0.188 in)! "
+                        "Burn-through risk during in-service welding under pressure is very high. A special low-heat-input (<=0.8 kJ/mm) WPS is mandatory.",
+                    ),
                 )
             elif wt_h_net < 6.4:
                 self._add_message(
                     "info",
-                    f"API RP 2201 Uyarısı: Net et kalınlığı ({wt_h_net:.2f} mm) 6.4 mm altındadır. Canlı hat kaynağı için kalifiye In-Service WPS uygulanmalıdır."
+                    self._msg(
+                        f"API RP 2201 Uyarısı: Net et kalınlığı ({wt_h_net:.2f} mm) 6.4 mm altındadır. Canlı hat kaynağı için kalifiye In-Service WPS uygulanmalıdır.",
+                        f"API RP 2201 note: net wall thickness ({wt_h_net:.2f} mm) is below 6.4 mm. A qualified in-service WPS must be used for live-line welding.",
+                    ),
                 )
 
             # API 1104 Annex B ön ısıtma / ısı girdisi önerisi
@@ -2131,11 +2232,17 @@ class PipelineExpertEngine:
             )
             self._add_message(
                 "info",
-                f"API 1104 Annex B: {hot_tap_guidance['recommendation']}",
+                self._msg(
+                    f"API 1104 Annex B: {hot_tap_guidance['recommendation']}",
+                    f"API 1104 Annex B: {hot_tap_guidance['recommendation']}",
+                ),
             )
             self._add_message(
                 "info",
-                f"Hot Tap Cutter Kontrolü: Branşman iç çapı (ID) {branch_id:.1f} mm. Cutter seçimi bu iç çapa uygun (maks. cutter OD ≤ {branch_id:.1f} mm) olmalıdır.",
+                self._msg(
+                    f"Hot Tap Cutter Kontrolü: Branşman iç çapı (ID) {branch_id:.1f} mm. Cutter seçimi bu iç çapa uygun (maks. cutter OD ≤ {branch_id:.1f} mm) olmalıdır.",
+                    f"Hot Tap cutter check: branch inside diameter (ID) {branch_id:.1f} mm. Cutter selection must fit this ID (max. cutter OD ≤ {branch_id:.1f} mm).",
+                ),
             )
             # Fiziksel maksimum cutter OD, branşman iç çapına (ID) eşittir.
             hot_tap_guidance["cutter_max_od_mm"] = branch_id
@@ -2153,7 +2260,10 @@ class PipelineExpertEngine:
             )
             self._add_message(
                 "info",
-                f"API RP 2201 / Battelle P_safe: {hot_tap_safe['message']}",
+                self._msg(
+                    f"API RP 2201 / Battelle P_safe: {hot_tap_safe['message']}",
+                    f"API RP 2201 / Battelle P_safe: {hot_tap_safe['message']}",
+                ),
             )
             hot_tap_guidance["P_safe_MPa"] = hot_tap_safe["P_safe_MPa"]
             hot_tap_guidance["t_effective_mm"] = hot_tap_safe["t_effective_mm"]
@@ -2165,9 +2275,14 @@ class PipelineExpertEngine:
             if not hot_tap_safe["pass"]:
                 self._add_message(
                     "error",
-                    f"KRİTİK: İşletme basıncı ({self.P_MPa:.2f} MPa), kaynak sırasındaki güvenli "
-                    f"maksimum basınçtan (P_safe = {hot_tap_safe['P_safe_MPa']:.2f} MPa) yüksek. "
-                    f"Canlı hat kaynağından önce basınç düşürme (pressure reduction) gereklidir.",
+                    self._msg(
+                        f"KRİTİK: İşletme basıncı ({self.P_MPa:.2f} MPa), kaynak sırasındaki güvenli "
+                        f"maksimum basınçtan (P_safe = {hot_tap_safe['P_safe_MPa']:.2f} MPa) yüksek. "
+                        f"Canlı hat kaynağından önce basınç düşürme (pressure reduction) gereklidir.",
+                        f"CRITICAL: operating pressure ({self.P_MPa:.2f} MPa) exceeds the safe maximum pressure "
+                        f"during welding (P_safe = {hot_tap_safe['P_safe_MPa']:.2f} MPa). "
+                        f"Pressure reduction is required before live-line welding.",
+                    ),
                 )
 
             # Akış hızı (heat sink) termal kontrolü
@@ -2177,7 +2292,10 @@ class PipelineExpertEngine:
             )
             self._add_message(
                 "info",
-                f"Hot Tap Akış (Heat Sink): {flow_assessment['message']}",
+                self._msg(
+                    f"Hot Tap Akış (Heat Sink): {flow_assessment['message']}",
+                    f"Hot Tap flow (heat sink): {flow_assessment['message']}",
+                ),
             )
             hot_tap_guidance["flow_assessment"] = flow_assessment
 
@@ -2216,9 +2334,14 @@ class PipelineExpertEngine:
             Need_Reinf = Missing_Area > 0
             self._add_message(
                 "info" if complete_encirclement["pass"] else "warning",
-                f"Tam kuşatma takviye alanı (ASME B31.8-2025 Appendix F): A_req = {complete_encirclement['A_R']:.0f} mm², "
-                f"A_avail = {complete_encirclement['A_avail']:.0f} mm² (A1={complete_encirclement['A1']:.0f}, "
-                f"A2={complete_encirclement['A2']:.0f}, A3={complete_encirclement['A3']:.0f}, A4={complete_encirclement['A4']:.0f}).",
+                self._msg(
+                    f"Tam kuşatma takviye alanı (ASME B31.8-2025 Appendix F): A_req = {complete_encirclement['A_R']:.0f} mm², "
+                    f"A_avail = {complete_encirclement['A_avail']:.0f} mm² (A1={complete_encirclement['A1']:.0f}, "
+                    f"A2={complete_encirclement['A2']:.0f}, A3={complete_encirclement['A3']:.0f}, A4={complete_encirclement['A4']:.0f}).",
+                    f"Full encirclement reinforcement area (ASME B31.8-2025 Appendix F): A_req = {complete_encirclement['A_R']:.0f} mm², "
+                    f"A_avail = {complete_encirclement['A_avail']:.0f} mm² (A1={complete_encirclement['A1']:.0f}, "
+                    f"A2={complete_encirclement['A2']:.0f}, A3={complete_encirclement['A3']:.0f}, A4={complete_encirclement['A4']:.0f}).",
+                ),
             )
             if self.op_type == "Hot Tap" and self.sleeve_pressure_containing:
                 hot_tap_sleeve = evaluate_pressurized_hot_tap_sleeve(
@@ -2233,7 +2356,10 @@ class PipelineExpertEngine:
                 )
                 self._add_message(
                     "info" if hot_tap_sleeve["pass"] else "warning",
-                    f"Basınçlı hot tap tee manşonu (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4): {hot_tap_sleeve['recommendation']}",
+                    self._msg(
+                        f"Basınçlı hot tap tee manşonu (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4): {hot_tap_sleeve['recommendation']}",
+                        f"Pressurized hot tap tee sleeve (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4): {hot_tap_sleeve['recommendation']}",
+                    ),
                 )
         else:
             A_avail = A1 + A2 + A3 + A4
@@ -2257,10 +2383,16 @@ class PipelineExpertEngine:
                 is_exempt = False
                 self._add_message(
                     "warning",
-                    f"MSS SP-97 outlet boyutu ({branch.get('OD_mm', 0):.1f} mm), koşu borusunun yarısını "
-                    f"({0.5 * run['OD_mm']:.1f} mm) aşıyor. ASME B31.8-2025 Para 831.4.2(k) muafiyeti bu boyut "
-                    "için otomatik uygulanmaz; EK MÜHENDİSLİK DEĞERLENDİRMESİ GEREKLİDİR. Alan telafisi "
-                    "sonuçları bilgilendirme amaçlıdır ve mühendis onayı zorunludur.",
+                    self._msg(
+                        f"MSS SP-97 outlet boyutu ({branch.get('OD_mm', 0):.1f} mm), koşu borusunun yarısını "
+                        f"({0.5 * run['OD_mm']:.1f} mm) aşıyor. ASME B31.8-2025 Para 831.4.2(k) muafiyeti bu boyut "
+                        "için otomatik uygulanmaz; EK MÜHENDİSLİK DEĞERLENDİRMESİ GEREKLİDİR. Alan telafisi "
+                        "sonuçları bilgilendirme amaçlıdır ve mühendis onayı zorunludur.",
+                        f"MSS SP-97 outlet size ({branch.get('OD_mm', 0):.1f} mm) exceeds half the run pipe "
+                        f"({0.5 * run['OD_mm']:.1f} mm). The ASME B31.8-2025 Para 831.4.2(k) exemption does not apply "
+                        "automatically for this size; ADDITIONAL ENGINEERING EVALUATION IS REQUIRED. Area replacement "
+                        "results are for information only and engineer approval is mandatory.",
+                    ),
                 )
             else:
                 is_exempt = True
@@ -2269,14 +2401,22 @@ class PipelineExpertEngine:
                 if "OLET" in ftype_upper or "SOCKOLET" in ftype_upper:
                     self._add_message(
                         "info",
-                        f"Seçilen donanım tipi ({selected_fitting_type}) MSS SP-97 integral takviyeli (integrally reinforced) "
-                        "üründür; üretici hesaplama/proof testi açıklığı tam takviye eder (ASME B31.8-2025 Para 831.4.2(k)).",
+                        self._msg(
+                            f"Seçilen donanım tipi ({selected_fitting_type}) MSS SP-97 integral takviyeli (integrally reinforced) "
+                            "üründür; üretici hesaplama/proof testi açıklığı tam takviye eder (ASME B31.8-2025 Para 831.4.2(k)).",
+                            f"The selected hardware type ({selected_fitting_type}) is an MSS SP-97 integrally reinforced "
+                            "product; the manufacturer's calculation/proof test fully reinforces the opening (ASME B31.8-2025 Para 831.4.2(k)).",
+                        ),
                     )
                 else:
                     self._add_message(
                         "info",
-                        f"Seçilen donanım tipi ({selected_fitting_type}) ASME B31.8-2025 Para 831.4.2(a)/(b) kapsamında "
-                        "'smoothly contoured wrought steel tee of proven design' kabul edilir; ilave alan telafisi aranmaz.",
+                        self._msg(
+                            f"Seçilen donanım tipi ({selected_fitting_type}) ASME B31.8-2025 Para 831.4.2(a)/(b) kapsamında "
+                            "'smoothly contoured wrought steel tee of proven design' kabul edilir; ilave alan telafisi aranmaz.",
+                            f"The selected hardware type ({selected_fitting_type}) is accepted under ASME B31.8-2025 Para 831.4.2(a)/(b) "
+                            "as a 'smoothly contoured wrought steel tee of proven design'; no additional area replacement is required.",
+                        ),
                     )
 
         # --- ASME B31.8-2025 Para 831.4.2(d): <= NPS 2 (DN 50) takviye hesabı gerekmez ---
@@ -2284,8 +2424,12 @@ class PipelineExpertEngine:
         if branch_nps_num is not None and branch_nps_num <= 2.0:
             self._add_message(
                 "info",
-                "ASME B31.8-2025 Para 831.4.2(d): NPS 2 (DN 50) ve daha küçük branş açıklıklarında takviye hesabı "
-                "gerekmez; yine de vibrasyon ve diğer yükler için uygun takviye sağlanmalıdır.",
+                self._msg(
+                    "ASME B31.8-2025 Para 831.4.2(d): NPS 2 (DN 50) ve daha küçük branş açıklıklarında takviye hesabı "
+                    "gerekmez; yine de vibrasyon ve diğer yükler için uygun takviye sağlanmalıdır.",
+                    "ASME B31.8-2025 Para 831.4.2(d): no reinforcement calculation is required for branch openings of "
+                    "NPS 2 (DN 50) and smaller; adequate reinforcement should still be provided for vibration and other loads.",
+                ),
             )
 
         # Takviyesiz fabricated branch geometrik limit kontrolü
@@ -2293,15 +2437,24 @@ class PipelineExpertEngine:
             if d_ratio > 0.5:
                 self._add_message(
                     "warning",
-                    f"Takviyesiz fabricated branch için branşman/ana hat çap oranı (d/D = {d_ratio:.2f}) "
-                    f"yüksektir. ASME B31.8 Para 831.4.1 takviyesiz (unreinforced) açıklık sınırları aşılmış olabilir; "
-                    f"takviye (pad) veya tee/split tee kullanımı değerlendirilmelidir. (Repo mühendislik yorumu - lisanslı kopya ile doğrulayın.)"
+                    self._msg(
+                        f"Takviyesiz fabricated branch için branşman/ana hat çap oranı (d/D = {d_ratio:.2f}) "
+                        f"yüksektir. ASME B31.8 Para 831.4.1 takviyesiz (unreinforced) açıklık sınırları aşılmış olabilir; "
+                        f"takviye (pad) veya tee/split tee kullanımı değerlendirilmelidir. (Repo mühendislik yorumu - lisanslı kopya ile doğrulayın.)",
+                        f"Branch-to-main line diameter ratio (d/D = {d_ratio:.2f}) is high for an unreinforced fabricated "
+                        f"branch. ASME B31.8 Para 831.4.1 unreinforced opening limits may be exceeded; use of reinforcement "
+                        f"(pad) or a tee/split tee should be considered. (Repo engineering interpretation - verify against the licensed copy.)",
+                    ),
                 )
             if Need_Reinf:
                 self._add_message(
                     "warning",
-                    f"Takviyesiz fabricated branch için gerekli alan (A_req = {A_req:.0f} mm²) karşılanmıyor; "
-                    f"ASME B31.8 Para 831.4.1 gereği takviye zorunludur (takviyesiz açıklık kabul edilemez)."
+                    self._msg(
+                        f"Takviyesiz fabricated branch için gerekli alan (A_req = {A_req:.0f} mm²) karşılanmıyor; "
+                        f"ASME B31.8 Para 831.4.1 gereği takviye zorunludur (takviyesiz açıklık kabul edilemez).",
+                        f"Required area (A_req = {A_req:.0f} mm²) is not met for an unreinforced fabricated branch; "
+                        f"reinforcement is mandatory per ASME B31.8 Para 831.4.1 (an unreinforced opening is not acceptable).",
+                    ),
                 )
 
         # Otomatik Pad Boyutlandırma
@@ -2368,9 +2521,14 @@ class PipelineExpertEngine:
         )
         self._add_message(
             "info",
-            f"SIF (ASME B31.8 Appendix E yorumu): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
-            f"Eşdeğer birleşik gerilme (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
-            f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'}.",
+            self._msg(
+                f"SIF (ASME B31.8 Appendix E yorumu): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
+                f"Eşdeğer birleşik gerilme (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
+                f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'}.",
+                f"SIF (ASME B31.8 Appendix E interpretation): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
+                f"Equivalent combined stress (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
+                f"allowable = {allowable:.1f} MPa -> {'COMPLIANT' if combined_stress['pass'] else 'EXCEEDED'}.",
+            ),
         )
 
         # --- A1/A2/A3/A4 sayısal hesap detayları (UI + HTML/PDF rapor ortak kaynak) ---
@@ -2507,10 +2665,17 @@ class PipelineExpertEngine:
                else []),
             "Assumptions": list(dm_res.get("Assumptions", [])) + _AREA_METHOD_NOTES,
             "Final_Action": (
-                "Branşman açısı β < 45° olduğundan basit alan telafisi yeterli görülmez. Sonlu Elemanlar Analizi (FEA) "
-                "veya özel takviyeli tasarım ile mühendis doğrulaması gereklidir."
+                self._msg(
+                    "Branşman açısı β < 45° olduğundan basit alan telafisi yeterli görülmez. Sonlu Elemanlar Analizi (FEA) "
+                    "veya özel takviyeli tasarım ile mühendis doğrulaması gereklidir.",
+                    "Because the branch angle β < 45°, simple area replacement is not considered sufficient. Engineer "
+                    "verification by Finite Element Analysis (FEA) or a specially reinforced design is required.",
+                )
                 if beta_fea_warning
-                else "Branşman açısı β < 85° (Para 831.4.1(l)): bireysel mühendislik çalışması ve ilave takviye değerlendirmesi gereklidir."
+                else self._msg(
+                    "Branşman açısı β < 85° (Para 831.4.1(l)): bireysel mühendislik çalışması ve ilave takviye değerlendirmesi gereklidir.",
+                    "Branch angle β < 85° (Para 831.4.1(l)): an individual engineering study and additional reinforcement evaluation are required.",
+                )
                 if beta_weakening_warning
                 else "Verify manufacturer pressure rating, material certification, and installation details before final approval."
             ),

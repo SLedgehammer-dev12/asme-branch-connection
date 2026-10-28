@@ -406,8 +406,8 @@
   "ux4.log_recs": "Öneriler",
   "ux4.log_load": "Bu çalışmanın girdilerini forma yükle",
   "ux4.log_load_help": "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.",
-  "ux4.diag_2d_caption": "Bu görsel kesit geometrisini ve A1-A4 takviye bölgelerini gösterir; ölçüler şematiktir, imalat öncesi üretici çizimiyle doğrulayın.",
-  "ux4.diag_3d_caption": "Bu model boru/branşman geometrisini ve fitting yerleşimini gösterir; imalat öncesi üretici çizimiyle doğrulayın.",
+  "ux4.diag_2d_caption": "Bu görsel kesit geometrisini ve A1-A4 takviye bölgelerini gösterir; ölçüler şematik ve mm cinsindendir, imalat öncesi üretici çizimiyle doğrulayın.",
+  "ux4.diag_3d_caption": "Bu model boru/branşman geometrisini ve fitting yerleşimini gösterir; ölçüler şematik ve mm cinsindendir, imalat öncesi üretici çizimiyle doğrulayın.",
   "ux4.a_avail_help": "Mevcut alan = A1 + A2 + A3 + A4; gerekli alanı karşılamalıdır.",
   "ux5.howto_title": "ℹ️ 3 adımda kullanım ve terimler",
   "ux5.howto_body": "**3 adımda kullanım**\n1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.\n2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.\n3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.\n\n**Terimler**\n- **A_req / A_avail:** Gerekli / mevcut takviye alanı.\n- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).\n- **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).\n- **L_eff:** Etkin takviye zonu uzunluğu.\n- **SIF:** Gerilme yoğunlaşma faktörü.\n- **MAOP:** İzin verilen maksimum işletme basıncı.\n- **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı."
