@@ -58,16 +58,14 @@ class TestPipeMaterialCatalog:
         assert len(db.PIPE_MATERIAL_CATALOG) > 0
 
     def test_pipe_material_has_required_fields(self):
-        found = False
+        checked = 0
         for standard, grades in db.PIPE_MATERIAL_CATALOG.items():
             for grade, props in grades.items():
-                assert "SMYS_MPa" in props
+                assert "SMYS_MPa" in props, f"{standard} {grade} missing SMYS_MPa"
                 assert isinstance(props["SMYS_MPa"], (int, float))
                 assert props["SMYS_MPa"] > 0
-                found = True
-                break
-            if found:
-                break
+                checked += 1
+        assert checked > 0
 
     def test_pipe_materials_by_standard_created(self):
         assert len(db.PIPE_MATERIALS_BY_STANDARD) > 0
@@ -141,3 +139,11 @@ class TestUtilityFunctions:
 
     def test_mill_thicknesses_loaded(self):
         assert len(db.MILL_THICKNESSES) > 0
+
+    def test_split_tee_merges_en10208_grades_and_weight_weldolet(self):
+        choices = db.get_fitting_material_choices("SPLIT TEE")
+        assert "L360MB" in choices["EN 10208-2"]
+        assert "L555MB" in choices["EN 10208-2"]
+        assert db.get_fitting_approximate_weight("6", "weldolet") == 7.9
+        assert db.get_tee_dimensions(None, "6")["Center-to-End (Run)"] == "N/A"
+

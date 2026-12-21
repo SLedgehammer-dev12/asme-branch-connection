@@ -14,15 +14,25 @@ MPA_PER_BAR = 0.1
 KPA_PER_PSIA = 6.89476
 
 
-def pressure_to_mpa(value: float, unit: str) -> float:
-    """Basinc degerini MPa'ya cevirir. Desteklenen birimler: MPa, Barg, Bara, PSI, PSIG, PSIA, kPa."""
+def pressure_to_mpa(value: float, unit: str, gauge: bool = False) -> float:
+    """Basinc degerini MPa'ya cevirir. Desteklenen birimler: MPa, Barg, Bara, PSI, PSIG, PSIA, kPa.
+
+    gauge=True iken mutlak birimler (Bara, PSIA) atmosfer basinci (0.101325 MPa) dusulerek
+    gauge MPa'ya donusturulur ve 0.0 altina inmez.
+    """
     unit = (unit or "MPa").strip().upper()
     if unit in ("MPA",):
         return value
-    if unit in ("BARG", "BARA", "BAR"):
+    if unit in ("BARG", "BAR"):
         return value * MPA_PER_BAR
-    if unit in ("PSI", "PSIG", "PSIA"):
+    if unit == "BARA":
+        mpa = value * MPA_PER_BAR
+        return max(0.0, mpa - 0.101325) if gauge else mpa
+    if unit in ("PSI", "PSIG"):
         return value * MPA_PER_PSI
+    if unit == "PSIA":
+        mpa = value * MPA_PER_PSI
+        return max(0.0, mpa - 0.101325) if gauge else mpa
     if unit == "KPA":
         return value / 1000.0
     return value

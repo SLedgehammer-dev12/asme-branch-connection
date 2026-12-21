@@ -10,8 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import fitting_database as db
-from version import __version_label__
-from cad_svg import schematic_geometry, to_svg
+from units import pressure_to_mpa
 
 logger = logging.getLogger(__name__)
 
@@ -795,7 +794,7 @@ def auto_size_reinforcement_pad(
     else:
         # Maksimum efektif genişlikte minimum gereken T_pad
         eff_Wp = max_eff_Wp if max_eff_Wp > 0 else (branch_od * 0.5)
-        req_T_pad = missing / (2.0 * eff_Wp * f_eff)
+        req_T_pad = (missing / (2.0 * eff_Wp * f_eff)) if eff_Wp > 0 else 0.0
         rec_D_pad = 2.0 * d_hole
         return {
             "needed": True,
@@ -923,12 +922,26 @@ class InputValidator:
         errors = []
         warnings = []
 
-        # Basınç
+        # Basınç & Birim
         P_val_f = InputValidator._finite_float(P_val)
         if P_val_f is None:
             errors.append(_vmsg(lang, "Basınç değeri geçersiz (NaN/sonsuz).", "Pressure value is invalid (NaN/infinite)."))
         elif P_val_f <= 0:
             errors.append(_vmsg(lang, "Basınç değeri sıfır veya negatif olamaz.", "Pressure value cannot be zero or negative."))
+        p_unit_norm = str(P_unit or "").strip().upper()
+        if p_unit_norm not in ("BARG", "BARA", "BAR", "MPA", "PSI", "PSIG", "PSIA", "KPA"):
+            errors.append(_vmsg(lang, f"Geçersiz basınç birimi: '{P_unit}'.", f"Invalid pressure unit: '{P_unit}'."))
+
+        # Branşman açısı
+        angle_f = InputValidator._finite_float(branch_angle_deg)
+        if angle_f is None:
+            errors.append(_vmsg(lang, "Branşman açısı geçersiz (NaN/sonsuz).", "Branch angle is invalid (NaN/infinite)."))
+        elif not (30.0 <= angle_f <= 90.0):
+            errors.append(_vmsg(
+                lang,
+                f"Branşman açısı (β={branch_angle_deg}°) 30°–90° aralığında olmalıdır.",
+                f"Branch angle (β={branch_angle_deg}°) must be in the 30°–90° range.",
+            ))
 
         # Faktörler
         F_f = InputValidator._finite_float(F)
@@ -986,9 +999,13 @@ class InputValidator:
         elif branch_wt <= 0:
             errors.append(_vmsg(lang, "Branşman et kalınlığı (WT) sıfır veya negatif.", "Branch wall thickness (WT) is zero or negative."))
 
-        # Çap kontrolü (yalnızca her iki değer de geçerli sayısal ise)
+        # Çap ve cidar-çap geometrisi kontrolü (yalnızca her iki değer de geçerli sayısal ise)
         if run_od is not None and branch_od is not None and branch_od > run_od:
             errors.append(_vmsg(lang, "Branşman çapı ana hattan büyük olamaz!", "Branch diameter cannot be larger than the main line!"))
+        if run_od is not None and run_wt is not None and run_od > 0 and run_wt > 0 and 2.0 * run_wt >= run_od:
+            errors.append(_vmsg(lang, "Ana hat 2×WT dış çaptan (OD) küçük olmalıdır!", "Main line 2×WT must be less than outside diameter (OD)!"))
+        if branch_od is not None and branch_wt is not None and branch_od > 0 and branch_wt > 0 and 2.0 * branch_wt >= branch_od:
+            errors.append(_vmsg(lang, "Branşman 2×WT dış çaptan (OD) küçük olmalıdır!", "Branch 2×WT must be less than outside diameter (OD)!"))
 
         # SMYS kontrolü
         if run_smys is None:
@@ -1056,24 +1073,16 @@ def convert_pressure_to_mpa(P_val: float, P_unit: str) -> float:
 
     Args:
         P_val: Basınç değeri
-        P_unit: Birim ("Barg", "Bara", "MPa", "PSI")
+        P_unit: Birim ("Barg", "Bara", "MPa", "PSI", ...)
 
     Returns:
         Gauge basınç (MPa)
     """
-    if P_unit == "Barg":
-        return P_val * 0.1
-    elif P_unit == "Bara":
-        # Bara = Mutlak basınç. Gauge = Bara - Atmosferik
-        # 1 atm = 1.01325 bar = 0.101325 MPa
-        return max(0, P_val * 0.1 - 0.101325)
-    elif P_unit == "MPa":
-        return P_val
-    elif P_unit == "PSI":
-        return P_val * 0.00689476  # 1 PSI = 0.00689476 MPa
-    else:
-        logger.warning(f"Bilinmeyen basınç birimi: '{P_unit}', Barg varsayıldı.")
-        return P_val * 0.1
+    unit_norm = str(P_unit or "").strip().upper()
+    if unit_norm in ("BARG", "BARA", "BAR", "MPA", "PSI", "PSIG", "PSIA", "KPA"):
+        return pressure_to_mpa(P_val, unit_norm, gauge=True)
+    logger.warning(f"Bilinmeyen basınç birimi: '{P_unit}', Barg varsayıldı.")
+    return P_val * 0.1
 
 
 # =============================================================================
@@ -1109,8 +1118,8 @@ class PressureCalculator:
         eff_E = E if (E is not None and E > 0) else self.E
         eff_F = F if (F is not None and F > 0) else self.F
         eff_T = T if (T is not None and T > 0) else self.T
-        if any(InputValidator._finite_float(v) is None for v in (OD_mm, SMYS_MPa, eff_F, eff_E, eff_T)):
-            logger.error("Barlow formülü girdisi sonlu değil (NaN/Inf): OD=%.3f SMYS=%.3f", OD_mm, SMYS_MPa)
+        if any(InputValidator._finite_float(v) is None for v in (self.P_MPa, OD_mm, SMYS_MPa, eff_F, eff_E, eff_T)):
+            logger.error("Barlow formülü girdisi sonlu değil (NaN/Inf): OD=%r SMYS=%r", OD_mm, SMYS_MPa)
             return 0.0
         denom = 2.0 * SMYS_MPa * eff_F * eff_E * eff_T
         if denom <= 0:
@@ -1279,7 +1288,7 @@ class DecisionMatrixEvaluator:
         ASME B31.8 Table 831.4.2-1 karar matrisine göre fitting seçimi. (TAM UYUMLU)
         """
         rule = _match_decision_matrix_rule(stress_ratio, d_ratio, op_type)
-        recs = rule.get("recommendations", []) if rule is not None else []
+        recs = [dict(r) for r in rule.get("recommendations", [])] if rule is not None else []
         if rule is not None:
             clause_trace = []
             for trace_item in rule.get("ClauseTrace", []):
@@ -1321,10 +1330,10 @@ class DecisionMatrixEvaluator:
                 r["Img"] = os.path.join(asset_dir, "repad.svg")
             elif "TEE" in r["Type"]:
                 r["Img"] = os.path.join(asset_dir, "tee.svg")
-            elif "OLET" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "weldolet.svg")
             elif "SOCKOLET" in r["Type"]:
                 r["Img"] = os.path.join(asset_dir, "sockolet.svg")
+            elif "OLET" in r["Type"]:
+                r["Img"] = os.path.join(asset_dir, "weldolet.svg")
 
             # Standart atama (Forged vs ButtWeld)
             if any(x in r["Type"] for x in ["OLET", "SADDLE", "COUPLING"]):
@@ -1404,22 +1413,69 @@ class DecisionMatrixEvaluator:
                 "Assumptions": [],
             }
 
+        # (C) Sonlu ve pozitif girdi kontrolleri — calc_t_req / wt_h_net / bölme öncesi NaN/Inf/sıfır koruması
+        run_smys = InputValidator._dict_finite_float(run, "SMYS_MPa")
+        branch_smys = InputValidator._dict_finite_float(branch, "SMYS_MPa")
+        run_od = InputValidator._dict_finite_float(run, "OD_mm")
+        branch_od = InputValidator._dict_finite_float(branch, "OD_mm")
+        run_wt = InputValidator._dict_finite_float(run, "WT_mm")
+        branch_wt = InputValidator._dict_finite_float(branch, "WT_mm")
+        p_mpa_val = InputValidator._finite_float(self.pressure_calc.P_MPa)
+        guard_errors = []
+        if p_mpa_val is None:
+            guard_errors.append(self._msg(
+                "Tasarım basıncı sonlu olmalıdır (NaN/Inf kabul edilmez).",
+                "Design pressure must be finite (NaN/Inf not accepted).",
+            ))
+        if run_smys is None or run_smys <= 0:
+            guard_errors.append(self._msg(
+                "Ana hat SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Main line SMYS must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if branch_smys is None or branch_smys <= 0:
+            guard_errors.append(self._msg(
+                "Branşman SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Branch SMYS must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if run_od is None or run_od <= 0:
+            guard_errors.append(self._msg(
+                "Ana hat dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Main line outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if branch_od is None or branch_od <= 0:
+            guard_errors.append(self._msg(
+                "Branşman dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Branch outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if run_wt is None or run_wt <= 0:
+            guard_errors.append(self._msg(
+                "Ana hat et kalınlığı (WT) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Main line wall thickness (WT) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if branch_wt is None or branch_wt <= 0:
+            guard_errors.append(self._msg(
+                "Branşman et kalınlığı (WT) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
+                "Branch wall thickness (WT) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
+            ))
+        if guard_errors:
+            return {"status": "FAIL", "errors": guard_errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
+
         # Dikiş faktörleri (Ana hat ve Branşman bağımsız olabilir)
         E_h = run.get("E") or (get_joint_factor(run.get("seam_type")) if run.get("seam_type") else self.pressure_calc.E)
         E_b = branch.get("E") or (get_joint_factor(branch.get("seam_type")) if branch.get("seam_type") else self.pressure_calc.E)
         seam_type_h = run.get("seam_type") or self.seam_type or "Seamless (Dikişsiz / API 5L SMLS)"
         seam_type_b = branch.get("seam_type") or self.seam_type or "Seamless (Dikişsiz / API 5L SMLS)"
 
-        t_req_h = self.pressure_calc.calc_t_req(run["OD_mm"], run["SMYS_MPa"], E=E_h)
-        t_req_b = self.pressure_calc.calc_t_req(branch["OD_mm"], branch["SMYS_MPa"], E=E_b)
+        t_req_h = self.pressure_calc.calc_t_req(run_od, run_smys, E=E_h)
+        t_req_b = self.pressure_calc.calc_t_req(branch_od, branch_smys, E=E_b)
 
         tol_factor = max(0.01, 1.0 - self.mill_tol_percent / 100.0)
         if self.thickness_basis == "minimum":
-            wt_h_net = (run["WT_mm"] * tol_factor) - self.CA_mm
-            wt_b_net = (branch["WT_mm"] * tol_factor) - self.CA_mm
+            wt_h_net = (run_wt * tol_factor) - self.CA_mm
+            wt_b_net = (branch_wt * tol_factor) - self.CA_mm
         else:
-            wt_h_net = run["WT_mm"] - self.CA_mm
-            wt_b_net = branch["WT_mm"] - self.CA_mm
+            wt_h_net = run_wt - self.CA_mm
+            wt_b_net = branch_wt - self.CA_mm
 
         # Satın alma için minimum nominal kalınlık hesabı
         t_order_h = (t_req_h + self.CA_mm) / tol_factor
@@ -1465,30 +1521,6 @@ class DecisionMatrixEvaluator:
 
         if errors:
             return {"status": "FAIL", "errors": errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
-
-        # (C) Sonlu ve pozitif girdi kontrolleri — NaN/Inf/sıfır bölme koruması
-        # stress_ratio = hoop / SMYS ve d_ratio = branch_OD / run_OD bölmelerinden önce.
-        run_smys = InputValidator._finite_float(run.get("SMYS_MPa"))
-        run_od = InputValidator._finite_float(run.get("OD_mm"))
-        branch_od = InputValidator._finite_float(branch.get("OD_mm"))
-        guard_errors = []
-        if run_smys is None or run_smys <= 0:
-            guard_errors.append(self._msg(
-                "Ana hat SMYS değeri sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
-                "Main line SMYS must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
-            ))
-        if run_od is None or run_od <= 0:
-            guard_errors.append(self._msg(
-                "Ana hat dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
-                "Main line outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
-            ))
-        if branch_od is None or branch_od <= 0:
-            guard_errors.append(self._msg(
-                "Branşman dış çapı (OD) sonlu ve sıfırdan büyük olmalıdır (NaN/Inf/sıfır/negatif kabul edilmez).",
-                "Branch outside diameter (OD) must be finite and greater than zero (NaN/Inf/zero/negative not accepted).",
-            ))
-        if guard_errors:
-            return {"status": "FAIL", "errors": guard_errors, "messages": list(self.messages), "ClauseTrace": [], "Assumptions": []}
 
         hoop_stress_h = self.pressure_calc.calc_hoop_stress(run["OD_mm"], wt_h_net)
         stress_ratio = hoop_stress_h / run["SMYS_MPa"]
@@ -1670,6 +1702,34 @@ def _base_area_terms(
     }
 
 
+def _classify_fitting_exemption(
+    selected_fitting: Optional[str],
+    run_od_mm: Any,
+    branch_od_mm: Any,
+) -> Tuple[bool, bool, bool]:
+    """Fitting tipi için (is_sleeve_type, olet_over_half_run, is_exempt) sınıflandırması."""
+    ftype_upper = (selected_fitting or "").upper()
+    is_sleeve_type = (
+        ("SPLIT TEE" in ftype_upper)
+        or ("FULL ENCIRCLEMENT" in ftype_upper)
+        or ("SLEEVE" in ftype_upper and "SADDLE" not in ftype_upper)
+    )
+    run_od = float(run_od_mm or 0.0)
+    branch_od = float(branch_od_mm or 0.0)
+    olet_over_half_run = bool(
+        ("OLET" in ftype_upper or "SOCKOLET" in ftype_upper)
+        and run_od > 0.0
+        and branch_od > 0.5 * run_od
+    )
+    qualifies_standard_product = (
+        (not is_sleeve_type)
+        and bool(selected_fitting)
+        and any(k in ftype_upper for k in ["TEE", "OLET", "SOCKOLET"])
+    )
+    is_exempt = qualifies_standard_product and (not olet_over_half_run)
+    return is_sleeve_type, olet_over_half_run, is_exempt
+
+
 def propose_fitting_dimensions(
     run: Dict[str, Any],
     branch: Dict[str, Any],
@@ -1713,16 +1773,10 @@ def propose_fitting_dimensions(
     )
 
     ftype_upper = (selected_fitting or "").upper()
-    is_sleeve_type = (
-        ("SPLIT TEE" in ftype_upper)
-        or ("FULL ENCIRCLEMENT" in ftype_upper)
-        or ("SLEEVE" in ftype_upper and "SADDLE" not in ftype_upper)
+    is_sleeve_type, _olet_over, is_exempt = _classify_fitting_exemption(
+        selected_fitting, run.get("OD_mm", 0.0), branch.get("OD_mm", 0.0)
     )
     is_pad_like = ("PAD" in ftype_upper) or ("SADDLE" in ftype_upper)
-    # analyze() ile aynı muafiyet kuralı (831.4.2(a)/(b)/(k))
-    is_exempt = (not is_sleeve_type) and bool(selected_fitting) and any(
-        k in ftype_upper for k in ["TEE", "OLET", "SOCKOLET"]
-    )
 
     out: Dict[str, Any] = {
         "d_hole_mm": round(d_hole, 3),
@@ -1780,9 +1834,10 @@ def propose_fitting_dimensions(
 
     # --- Manşon (SPLIT TEE / FULL ENCIRCLEMENT SLEEVE) — Appendix F ---
     if is_sleeve_type:
-        zone_length = 2.0 * d_hole  # Appendix F: merkezden her iki yanda d (toplam 2d)
+        d_eff = terms["d_opening"]
+        zone_length = 2.0 * d_eff  # Appendix F: merkezden her iki yanda d_opening (toplam 2d)
         base = evaluate_complete_encirclement_reinforcement(
-            d_mm=d_hole,
+            d_mm=d_eff,
             t_h_mm=terms["t_req_h"],
             wt_h_net_mm=terms["wt_h_net"],
             wt_b_net_mm=terms["wt_b_net"],
@@ -1798,7 +1853,7 @@ def propose_fitting_dimensions(
             opening_od_mm=branch.get("OD_mm", 0.0),
         )
         branch_od = float(branch.get("OD_mm", 0.0) or 0.0)
-        cutout_opening = max(d_hole, branch_od)
+        cutout_opening = max(d_eff, branch_od)
         eff_len = max(0.0, zone_length - cutout_opening)
         T_from_area = (
             base["Missing"] / (eff_len * terms["f_sleeve"])
@@ -2266,12 +2321,13 @@ class PipelineExpertEngine:
             hot_tap_guidance["cutter_max_od_mm"] = branch_id
 
             # Battelle / API RP 2201 güvenli maksimum işletme basıncı (P_safe)
+            E_h = dm_res.get("E_h", self.E)
             hot_tap_safe = calculate_hot_tap_safe_pressure(
                 smys_mpa=run["SMYS_MPa"],
                 run_od_mm=run["OD_mm"],
                 wt_net_mm=wt_h_net,
                 d_pen_mm=self.hot_tap_d_pen_mm,
-                E=self.E,
+                E=E_h,
                 F=self.F,
                 T=self.T,
                 operating_pressure_mpa=self.P_MPa,
@@ -2316,7 +2372,7 @@ class PipelineExpertEngine:
                 lang=self.lang,
             )
             self._add_message(
-                "info",
+                "warning" if flow_assessment.get("pass") is False else "info",
                 self._msg(
                     f"Hot Tap Akış (Heat Sink): {flow_assessment['message']}",
                     f"Hot Tap flow (heat sink): {flow_assessment['message']}",
@@ -2327,24 +2383,25 @@ class PipelineExpertEngine:
         # --- ASME B31.8-2025 tam kuşatma (complete encirclement) alan yöntemi ---
         # Split tee / full encirclement manşon MUAF DEĞİLDİR; Mandatory Appendix F alan yöntemi uygulanır.
         ftype_upper = (selected_fitting_type or "").upper()
-        is_sleeve_type = (
-            ("SPLIT TEE" in ftype_upper)
-            or ("FULL ENCIRCLEMENT" in ftype_upper)
-            or ("SLEEVE" in ftype_upper and "SADDLE" not in ftype_upper)
+        is_sleeve_type, olet_over_half_run, base_exempt = _classify_fitting_exemption(
+            selected_fitting_type, run.get("OD_mm", 0.0), branch.get("OD_mm", 0.0)
         )
+        has_pad_flag = bool(self.pad_props.get("has_pad", False))
+        pad_T = float(self.pad_props.get("T_pad") or 0.0) if (has_pad_flag or is_sleeve_type) else 0.0
+        pad_D = float(self.pad_props.get("D_pad") or 0.0)
         complete_encirclement = None
         hot_tap_sleeve = None
         if is_sleeve_type:
             complete_encirclement = evaluate_complete_encirclement_reinforcement(
-                d_mm=d_hole,
+                d_mm=d_opening,
                 t_h_mm=t_req_h,
                 wt_h_net_mm=wt_h_net,
                 wt_b_net_mm=wt_b_net,
                 t_b_mm=t_req_b,
                 header_nominal_wt_mm=run.get("WT_mm", wt_h_net),
                 branch_nominal_wt_mm=branch.get("WT_mm", wt_b_net),
-                sleeve_wt_mm=self.pad_props.get("T_pad", 0.0),
-                sleeve_length_mm=self.pad_props.get("D_pad", 0.0),
+                sleeve_wt_mm=pad_T,
+                sleeve_length_mm=pad_D,
                 f_branch=f_branch,
                 f_sleeve=f_sleeve,
                 weld_area_mm2=A3,
@@ -2371,7 +2428,7 @@ class PipelineExpertEngine:
             if self.op_type == "Hot Tap" and self.sleeve_pressure_containing:
                 hot_tap_sleeve = evaluate_pressurized_hot_tap_sleeve(
                     P_mpa=self.P_MPa,
-                    sleeve_od_mm=run.get("OD_mm", 0.0) + 2.0 * self.pad_props.get("T_pad", 0.0),
+                    sleeve_od_mm=run.get("OD_mm", 0.0) + 2.0 * pad_T,
                     pipe_wall_mm=run.get("WT_mm", wt_h_net),
                     sleeve_smys_mpa=self.fitting_smys,
                     F=self.F,
@@ -2395,11 +2452,6 @@ class PipelineExpertEngine:
         # --- Standart ürün muafiyeti (yalnızca üretici kalifiye ürünler) ---
         # Para 831.4.2(k): MSS SP-97 olet/sockolet yalnızca koşu borusunun yarısına
         # kadar muaf sayılır; bu sınır aşılırsa muafiyet otomatik uygulanmaz.
-        olet_over_half_run = bool(
-            ("OLET" in ftype_upper or "SOCKOLET" in ftype_upper)
-            and run.get("OD_mm", 0) > 0
-            and branch.get("OD_mm", 0) > 0.5 * run["OD_mm"]
-        )
         is_exempt = False
         if (not is_sleeve_type) and selected_fitting_type and any(
             k in ftype_upper for k in ["TEE", "OLET", "SOCKOLET"]
@@ -2501,17 +2553,22 @@ class PipelineExpertEngine:
         if is_sleeve_type and complete_encirclement is not None:
             split_tee = dict(complete_encirclement)
             split_tee["sleeve_pressure_containing"] = self.sleeve_pressure_containing
-            split_tee["T_sleeve_mm"] = round(float(self.pad_props.get("T_pad", 0.0)), 3)
-            split_tee["sleeve_length_mm"] = round(float(self.pad_props.get("D_pad", 0.0)), 1)
+            split_tee["T_sleeve_mm"] = round(pad_T, 3)
+            split_tee["sleeve_length_mm"] = round(pad_D, 1)
             if hot_tap_sleeve is not None:
                 split_tee["pressurized"] = hot_tap_sleeve
-                split_tee["status"] = hot_tap_sleeve["status"]
-                split_tee["thickness_pass"] = bool(
-                    hot_tap_sleeve["pass"] and complete_encirclement["pass"]
+                t_hoop_req = float(hot_tap_sleeve.get("t_hoop_mm", 0.0) or 0.0)
+                overall_pass = bool(
+                    hot_tap_sleeve["pass"]
+                    and complete_encirclement["pass"]
+                    and (pad_T >= t_hoop_req)
                 )
+                split_tee["status"] = self._msg("UYGUN", "COMPLIANT") if overall_pass else self._msg("YETERSİZ", "INSUFFICIENT")
+                split_tee["thickness_pass"] = overall_pass
             else:
-                split_tee["status"] = "UYGUN" if complete_encirclement["pass"] else "YETERSİZ"
-                split_tee["thickness_pass"] = bool(complete_encirclement["pass"])
+                ce_pass = bool(complete_encirclement["pass"])
+                split_tee["status"] = self._msg("UYGUN", "COMPLIANT") if ce_pass else self._msg("YETERSİZ", "INSUFFICIENT")
+                split_tee["thickness_pass"] = ce_pass
 
         # Hidrostatik Saha Testi Analizi (konum sınıfına göre test faktörü)
         hydrotest = evaluate_hydrotest_pressure(
@@ -2522,20 +2579,40 @@ class PipelineExpertEngine:
             wt_h_net_mm=wt_h_net,
             smys_mpa=run["SMYS_MPa"],
         )
+        fac_lower = (self.facility_type or "").lower()
+        if ("compressor" in fac_lower or "rms" in fac_lower) and hydrotest.get("test_factor", 1.25) < 1.50:
+            self._add_message(
+                "warning",
+                self._msg(
+                    f"Kompresör/RMS istasyonu uyarısı: Hidrotest faktörü konum sınıfı nedeniyle {hydrotest['test_factor']:.2f}× alındı; "
+                    "ASME B31.8 Para 843.4.1.2 / Table 841.3.2-1 uyarınca istasyon borulaması için 1.40×–1.50× MAOP gerekliliği doğrulanmalıdır.",
+                    f"Compressor/RMS station warning: hydrotest factor is {hydrotest['test_factor']:.2f}× from location class; "
+                    "verify 1.40×–1.50× MAOP station piping test requirements per ASME B31.8 Para 843.4.1.2 / Table 841.3.2-1.",
+                ),
+            )
 
         tol_factor = max(0.01, 1.0 - self.mill_tol_percent / 100.0)
         t_order_h = dm_res.get("t_order_h_mm", (t_req_h + self.CA_mm) / tol_factor)
         t_order_b = dm_res.get("t_order_b_mm", (t_req_b + self.CA_mm) / tol_factor)
 
-        pad_t = self.pad_props.get("T_pad", 0.0) if getattr(self, "pad_props", None) else 0.0
         sif = compute_branch_sif(
             run_od_mm=run["OD_mm"], run_wt_mm=wt_h_net,
             branch_od_mm=branch["OD_mm"], branch_wt_mm=wt_b_net,
             fitting_type=selected_fitting_type or "FABRICATED BRANCH",
-            pad_thickness_mm=pad_t,
+            pad_thickness_mm=pad_T,
         )
+        sif_angle_suffix_tr = ""
+        sif_angle_suffix_en = ""
+        if beta_deg < 90.0:
+            sif["angle_note"] = self._msg(
+                f"Table E-1 SIF formülü 90° dik branşmanlar içindir; β = {beta_deg:.0f}° açılı bağlantılar için ASME B31J / ayrı mühendislik analizi ile doğrulanmalıdır.",
+                f"Table E-1 SIF formula applies to 90° intersections; verify with ASME B31J / dedicated engineering analysis for angled lateral β = {beta_deg:.0f}°.",
+            )
+            sif_angle_suffix_tr = f" Not: {sif['angle_note']}"
+            sif_angle_suffix_en = f" Note: {sif['angle_note']}"
         hoop_stress = (self.P_MPa * run["OD_mm"]) / (2.0 * max(wt_h_net, 1e-9))
-        allowable = run["SMYS_MPa"] * self.F * self.E * self.T
+        E_h_allow = dm_res.get("E_h", self.E)
+        allowable = run["SMYS_MPa"] * self.F * E_h_allow * self.T
         combined_stress = evaluate_combined_stress(
             hoop_mpa=hoop_stress,
             axial_mpa=0.0,
@@ -2550,16 +2627,14 @@ class PipelineExpertEngine:
             self._msg(
                 f"SIF (ASME B31.8 Appendix E yorumu): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
                 f"Eşdeğer birleşik gerilme (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
-                f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'}.",
+                f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'}.{sif_angle_suffix_tr}",
                 f"SIF (ASME B31.8 Appendix E interpretation): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
                 f"Equivalent combined stress (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
-                f"allowable = {allowable:.1f} MPa -> {'COMPLIANT' if combined_stress['pass'] else 'EXCEEDED'}.",
+                f"allowable = {allowable:.1f} MPa -> {'COMPLIANT' if combined_stress['pass'] else 'EXCEEDED'}.{sif_angle_suffix_en}",
             ),
         )
 
         # --- A1/A2/A3/A4 sayısal hesap detayları (UI + HTML/PDF rapor ortak kaynak) ---
-        has_pad_flag = bool(self.pad_props.get("has_pad", False))
-        pad_T = float(self.pad_props.get("T_pad", 0.0) or 0.0)
         area_zone = [
             {"code": "L1", "label": "Ana hat takviye zonu (L₁)",
              "value": round(L_1, 2),
@@ -2631,8 +2706,20 @@ class PipelineExpertEngine:
             "basis": "ASME B31.8-2025 Para 831.4.1 + Mandatory Appendix F (repo mühendislik yorumu)",
         }
 
+        ht_safe_ok = True if not hot_tap_guidance else (hot_tap_guidance.get("pass") is not False)
+        split_tee_ok = True if not split_tee else bool(split_tee.get("thickness_pass", True))
+        overall_pass = bool(
+            dm_res.get("Pressure_Adequate", True)
+            and (is_exempt or not Need_Reinf)
+            and (not beta_fea_warning)
+            and ht_safe_ok
+            and split_tee_ok
+            and combined_stress.get("pass", True)
+        )
+
         return {
             "status": dm_res.get("status", "OK"),
+            "overall_pass": overall_pass,
             "Pressure_Adequate": dm_res.get("Pressure_Adequate", True),
             "pressure_adequate_h": dm_res.get("pressure_adequate_h", True),
             "pressure_adequate_b": dm_res.get("pressure_adequate_b", True),
@@ -2699,6 +2786,11 @@ class PipelineExpertEngine:
                 )
                 if beta_fea_warning
                 else self._msg(
+                    "Hot Tap işletme basıncı P_safe sınırını aşıyor: canlı hat kaynağı öncesinde basınç düşürme (pressure reduction) zorunludur.",
+                    "Hot Tap operating pressure exceeds P_safe: pressure reduction is mandatory before live-line welding.",
+                )
+                if not ht_safe_ok
+                else self._msg(
                     "Branşman açısı β < 85° (Para 831.4.1(l)): bireysel mühendislik çalışması ve ilave takviye değerlendirmesi gereklidir.",
                     "Branch angle β < 85° (Para 831.4.1(l)): an individual engineering study and additional reinforcement evaluation are required.",
                 )
@@ -2758,12 +2850,17 @@ from engine_math import (  # noqa: F401,E402
 
 
 def _nps_to_number(nps: Any) -> Optional[float]:
-    """'12' -> 12.0, '1 1/2' -> 1.5, 'Manuel 355.6mm' -> None."""
+    """'12' -> 12.0, '1 1/2' -> 1.5, '2 1/2' -> 2.5, 'Manuel 355.6mm' -> None."""
     s = str(nps or "").strip()
     if not s:
         return None
-    if " " in s and "/" in s:
-        s = s.split()[-1]
+    parts = s.split()
+    if len(parts) == 2 and "/" in parts[1]:
+        try:
+            num, den = parts[1].split("/")
+            return float(parts[0]) + float(num) / float(den)
+        except (ValueError, ZeroDivisionError):
+            return None
     if "/" in s:
         try:
             num, den = s.split("/")

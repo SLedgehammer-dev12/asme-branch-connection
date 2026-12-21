@@ -51,7 +51,7 @@ class TestInputValidator:
         )
 
         assert len(errors) == 0
-        assert len(warnings) >= 0  # May have warnings
+        assert isinstance(warnings, list)
 
     def test_validate_invalid_pressure(self):
         """Test validation with invalid pressure."""

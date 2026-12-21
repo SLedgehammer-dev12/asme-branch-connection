@@ -188,8 +188,8 @@ class TestSplitTeeDesign:
         )
         assert res["A_R"] > 0.0
         assert "A4" in res and "A_avail" in res
-        assert res["A_avail"] >= 0.0
-        assert isinstance(res["pass"], bool)
+        assert res["A_avail"] >= res["A_R"]
+        assert res["pass"] is True
         assert "Appendix F" in res["clause"]
 
     def test_complete_encirclement_insufficient(self):
@@ -258,3 +258,27 @@ class TestAnalyzeIntegration:
         assert st["T_sleeve_mm"] == 12.0
         assert "A_R" in st
         assert res["is_exempt"] is False
+
+    def test_sour_service_fails_when_hardness_exceeds_237_hbw(self):
+        from engine_math import evaluate_sour_service_compliance, evaluate_hot_tap_welding, evaluate_combined_stress, evaluate_pressurized_hot_tap_sleeve
+        res = evaluate_sour_service_compliance(
+            pipe_chem={"C": "0.03", "Mn": "1.2", "S": "0.002"},
+            pipe_mech={"Hardness": "290 HB max"},
+            is_sour_service=True,
+            wt_mm=12.0,
+        )
+        assert res["compliant"] is False
+        assert res["checks"][0]["Pass"] is False
+
+        ht = evaluate_hot_tap_welding(ce_iiw=0.35, wt_mm=12.0, flow_velocity_ms=8.0, lang="en")
+        assert "low preheat" not in ht["heat_sink_note"].lower()
+        assert "higher preheat" in ht["heat_sink_note"].lower()
+
+        cs = evaluate_combined_stress(hoop_mpa=100.0, allowable_mpa=0.0)
+        assert cs["pass"] is False
+
+        slv = evaluate_pressurized_hot_tap_sleeve(
+            P_mpa=5.0, sleeve_od_mm=630.0, pipe_wall_mm=12.0, sleeve_smys_mpa=0.0,
+        )
+        assert slv["pass"] is False
+

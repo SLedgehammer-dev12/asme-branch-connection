@@ -303,3 +303,157 @@ class TestSleeveCutoutWidth:
         assert dims["sleeve"]["T_recommended_mm"] > 0.0
 
 
+class TestPhase1EngineFixes:
+    """Prove-It tests for Phase 1 engine & math bug fixes."""
+
+    def test_nps_to_number_compound_fractions(self):
+        from engine import _nps_to_number
+
+        assert _nps_to_number("2 1/2") == 2.5
+        assert _nps_to_number("3 1/2") == 3.5
+        assert _nps_to_number("1 1/2") == 1.5
+        assert _nps_to_number("2") == 2.0
+        assert _nps_to_number("Manuel 355.6mm") is None
+
+    def test_angled_split_tee_uses_d_opening_for_A_req(self):
+        run = {"OD_mm": 609.6, "WT_mm": 16.0, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 10.0, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "10"}
+        eng = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 500.0},
+            design_temp=20.0, fitting_smys=360.0, branch_angle_deg=45.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res["split_tee"]["A_R"] == pytest.approx(res["A_req"], rel=1e-3)
+        assert res["split_tee"]["A_R"] > res["d_hole"] * res["t_h_mm"]
+
+    def test_hot_tap_split_tee_status_fails_when_area_insufficient(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "10"}
+        eng = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 0.0, "outer": 0.0},
+            pad_props={"has_pad": True, "T_pad": 2.0, "D_pad": 300.0},
+            design_temp=20.0, fitting_smys=240.0, sleeve_pressure_containing=True,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res["split_tee"]["thickness_pass"] is False
+        assert res["split_tee"]["status"] in ("YETERSİZ", "INSUFFICIENT")
+
+    def test_dm_rules_not_mutated_across_runs(self):
+        from engine import DECISION_MATRIX_RULES
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 168.3, "WT_mm": 7.1, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "6"}
+        eng = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=240.0,
+        )
+        eng.evaluate_decision_matrix(run, branch)
+        assert all("DetailedData" not in rec for r in DECISION_MATRIX_RULES for rec in r["recommendations"])
+
+    def test_propose_vs_analyze_olet_over_half_exemption_parity(self):
+        from engine import propose_fitting_dimensions
+        run = {"OD_mm": 508.0, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "20"}
+        branch = {"OD_mm": 323.9, "WT_mm": 10.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "12"}
+        eng = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=360.0,
+        )
+        dm = eng.evaluate_decision_matrix(run, branch)
+        p = propose_fitting_dimensions(run, branch, dm, selected_fitting="WELDOLET")
+        res = eng.analyze(run, branch, selected_fitting_type="WELDOLET")
+        assert p["is_exempt"] is False
+        assert res["is_exempt"] is False
+
+    def test_hot_tap_p_safe_uses_run_joint_factor_e_h(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24", "seam_type": "Electric Fusion Welded (EFW - ASTM A134/A139)"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "10"}
+        eng_efw = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=240.0,
+            hot_tap_flow_ms=5.0,
+        )
+        res_efw = eng_efw.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        run_smls = dict(run, seam_type="Seamless (Dikişsiz)")
+        res_smls = eng_efw.analyze(run_smls, branch, selected_fitting_type="SPLIT TEE")
+        assert res_efw["E_h"] == 0.80
+        assert res_efw["hot_tap"]["P_safe_MPa"] < res_smls["hot_tap"]["P_safe_MPa"]
+        assert res_efw["combined_stress"]["allowable_mpa"] < res_smls["combined_stress"]["allowable_mpa"]
+
+    def test_has_pad_false_does_not_leak_t_pad_into_sif(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "10"}
+        eng_no_pad = PipelineExpertEngine(
+            P_val=40.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False, "T_pad": 15.0}, design_temp=20.0, fitting_smys=240.0,
+        )
+        res = eng_no_pad.analyze(run, branch, selected_fitting_type="FABRICATED BRANCH")
+        assert res["L2"] == pytest.approx(2.5 * res["wt_b_net"], rel=1e-6)
+        assert "0.00 = " in next(z["formula"] for z in res["area_details"]["zone"] if z["code"] == "L2")
+
+    def test_validator_rejects_bad_angle_and_thick_wall(self):
+        from engine import InputValidator
+        run = {"OD_mm": 100.0, "WT_mm": 55.0, "SMYS_MPa": 245.0}
+        branch = {"OD_mm": 50.0, "WT_mm": 5.0, "SMYS_MPa": 245.0}
+        errs, _ = InputValidator.validate(2.0, "mpa", 0.72, 1.0, 1.0, 0.0, run, branch, branch_angle_deg=15.0)
+        assert any("30°" in e or "30" in e for e in errs)
+        assert any("2×WT" in e for e in errs)
+
+
+class TestScenarioDrivenImprovements:
+    """Tests for flow warning, RMS hydrotest warning, angled SIF note, and overall_pass."""
+
+    def _pipes(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.27, "SMYS_MPa": 360.0, "Standard": "API 5L PSL 2", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 360.0, "Standard": "API 5L PSL 2", "Grade": "X52", "NPS": "8"}
+        return run, branch
+
+    def test_hot_tap_bad_flow_emits_warning_and_p_safe_fail_sets_overall_pass_false(self):
+        run, branch = self._pipes()
+        run["WT_mm"] = 9.53
+        eng = PipelineExpertEngine(
+            P_val=68.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 7.0, "outer": 7.0},
+            pad_props={"has_pad": True, "T_pad": 14.0, "D_pad": 480.0},
+            design_temp=20.0, fitting_smys=360.0,
+            hot_tap_flow_ms=0.2, hot_tap_fluid="liquid", hot_tap_d_pen_mm=4.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert any(m["level"] == "warning" and "Hot Tap" in m["text"] for m in res["messages"])
+        assert res["overall_pass"] is False
+        assert "P_safe" in res["Final_Action"]
+
+    def test_compressor_station_emits_hydrotest_warning(self):
+        run, branch = self._pipes()
+        eng = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.50, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.5, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=360.0,
+            location_class="Class 1, Division 2 (Kırsal / Çiftlik arazisi)",
+            facility_type="Compressor / Metering Station (RMS)",
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="WELDING TEE (Factory)")
+        assert any(m["level"] == "warning" and "843.4.1.2" in m["text"] for m in res["messages"])
+        assert res["overall_pass"] is True
+
+    def test_angled_branch_adds_sif_angle_note_and_fea_sets_overall_pass_false(self):
+        run, branch = self._pipes()
+        eng = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.5, "outer": 6.5},
+            pad_props={"has_pad": True, "T_pad": 16.0, "D_pad": 420.0},
+            design_temp=20.0, fitting_smys=360.0, branch_angle_deg=35.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert "angle_note" in res["sif"]
+        assert "B31J" in res["sif"]["angle_note"]
+        assert res["overall_pass"] is False
+
+
+
+

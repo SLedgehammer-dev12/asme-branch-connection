@@ -240,8 +240,8 @@ _SOCKET_BORE = {
 
 def get_tee_dimensions(run_nps, branch_nps):
     """Get ASME B16.9 tee fitting dimensions."""
-    r_dim = _TEE_DIMENSIONS.get(run_nps.strip())
-    b_dim = _TEE_DIMENSIONS.get(branch_nps.strip())
+    r_dim = _TEE_DIMENSIONS.get((run_nps or "").strip())
+    b_dim = _TEE_DIMENSIONS.get((branch_nps or "").strip())
     if not r_dim or not b_dim:
         return {"Center-to-End (Run)": "N/A", "Center-to-End (Branch)": "N/A"}
     return {
@@ -320,9 +320,13 @@ def get_fitting_approximate_weight(nps, fitting_type="tee"):
     """NPS ve fitting tipine göre yaklaşık ağırlığı (kg) döndürür."""
     key = nps.strip() if nps else ""
     fitting_key = fitting_type.strip().lower().replace(" ", "_") if fitting_type else "tee"
+    if fitting_key == "weldolet":
+        fitting_key = "weldolets"
     entry = _FITTING_APPROX_WEIGHT_KG.get(key)
     if not entry:
         return None
+    if fitting_key not in entry and fitting_key.rstrip("s") in entry:
+        return entry[fitting_key.rstrip("s")]
     return entry.get(fitting_key, None)
 
 
@@ -353,12 +357,12 @@ def get_fitting_material_choices(fitting_type):
     hat borusu (API 5L) ve basınçlı kap / hat sacı (EN 10028, EN 10208, A516, A537)
     kaliteleri eklenir. Diğer tiplerde mevcut ASTM/MSS listesi döndürülür.
     """
-    choices = dict(FITTING_MATERIALS_BY_STANDARD)
+    choices = {k: dict(v) for k, v in FITTING_MATERIALS_BY_STANDARD.items()}
     if fitting_type and ("SPLIT TEE" in fitting_type.upper() or "SLEEVE" in fitting_type.upper()):
         for std in _SPLIT_TEE_EXTRA_STANDARDS:
             if std in PIPE_MATERIALS_BY_STANDARD:
-                choices[std] = dict(PIPE_MATERIALS_BY_STANDARD[std])
+                choices.setdefault(std, {}).update(PIPE_MATERIALS_BY_STANDARD[std])
             elif std in FITTING_MATERIALS_BY_STANDARD:
-                choices[std] = dict(FITTING_MATERIALS_BY_STANDARD[std])
+                choices.setdefault(std, {}).update(FITTING_MATERIALS_BY_STANDARD[std])
     return choices
 

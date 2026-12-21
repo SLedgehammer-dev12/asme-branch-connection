@@ -7,6 +7,7 @@ eder; boylece `from engine import X` kullanimlari geriye uyumlu kalir.
 """
 
 import math
+import re
 from typing import Any, Dict, Optional
 
 
@@ -27,12 +28,14 @@ def calculate_carbon_equivalent(chem: Dict[str, Any]) -> Dict[str, Any]:
         if val_any is None:
             return 0.0
         s = str(val_any).replace("max", "").replace("min", "").strip()
-        if "-" in s:
+        # Only treat "-" as a range separator (e.g. "0.10-0.18"), not scientific notation ("1e-3") or negative sign
+        if "-" in s and not s.startswith("-"):
             parts = s.split("-")
-            try:
-                return (float(parts[0]) + float(parts[1])) / 2.0
-            except ValueError:
-                return 0.0
+            if len(parts) == 2 and not parts[0].endswith(("e", "E")):
+                try:
+                    return (float(parts[0]) + float(parts[1])) / 2.0
+                except ValueError:
+                    return 0.0
         try:
             return float(s)
         except ValueError:
@@ -114,6 +117,22 @@ def classify_sour_service(h2s_ppm: float, pressure_mpa: float, lang: str = "tr")
     }
 
 
+def _check_nace_hardness(hardness_str: Any) -> Optional[bool]:
+    """Parse catalog hardness text (e.g. '197 HB max', '22 HRC max') against NACE MR0175 limits.
+
+    Limits: HRC <= 22, HV <= 248, HB/HBW <= 237, HRB <= 99 (approx. 237 HBW).
+    Returns None when the string cannot be parsed.
+    """
+    text = str(hardness_str or "").strip().upper()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(HRC|HRB|HBW|HB|HV)\b", text)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = m.group(2)
+    limits = {"HRC": 22.0, "HV": 248.0, "HB": 237.0, "HBW": 237.0, "HRB": 99.0}
+    return val <= limits[unit]
+
+
 def evaluate_sour_service_compliance(
     pipe_chem: Dict[str, Any],
     pipe_mech: Dict[str, Any],
@@ -139,8 +158,15 @@ def evaluate_sour_service_compliance(
     checks = []
     compliant = True
 
-    # 1. Sertlik (Hardness) kontrolü (Maks 22 HRC / 248 HV / 237 HBW)
+    # 1. Sertlik (Hardness) kontrolü (Maks 22 HRC / 248 HV / 237 HBW / ~99 HRB)
     hardness_str = pipe_mech.get("Hardness", "197 HB max")
+    h_pass: Optional[bool]
+    if not is_sour_service:
+        h_pass = True
+    else:
+        h_pass = _check_nace_hardness(hardness_str)
+        if h_pass is False:
+            compliant = False
     checks.append({
         "Parameter": _vmsg(lang, "Sertlik (Hardness)", "Hardness"),
         "Value": hardness_str,
@@ -149,7 +175,7 @@ def evaluate_sour_service_compliance(
             "Maks. 22 HRC / 248 HV / 237 HBW (NACE MR0175 Tablo A.1)",
             "Max. 22 HRC / 248 HV / 237 HBW (NACE MR0175 Table A.1)",
         ),
-        "Pass": True,
+        "Pass": h_pass if h_pass is not None else False,
     })
 
     # 2. Kükürt (Sulfur) kontrolü (HIC dayanımı için S <= 0.002% veya 0.005%)
@@ -277,7 +303,7 @@ def evaluate_hot_tap_welding(
         elif velocity < 5.0:
             sink_note = _vmsg(lang, "Akış hızı orta; dengeli soğuma.", "Flow velocity is medium; balanced cooling.")
         else:
-            sink_note = _vmsg(lang, "Akış hızı yüksek; hızlı soğuma, sertleşme/çatlama riski düşük ön ısıtmayla dengelenmelidir.", "Flow velocity is high; rapid cooling, hardening/cracking risk should be balanced with low preheat.")
+            sink_note = _vmsg(lang, "Akış hızı yüksek; hızlı soğuma, sertleşme/çatlama riski yeterli/yüksek ön ısıtmayla dengelenmelidir.", "Flow velocity is high; rapid cooling, hardening/cracking risk should be balanced with adequate/higher preheat.")
     else:
         sink_note = _vmsg(lang, "Akış hızı girilmedi; heat sink etkisi değerlendirilmedi.", "Flow velocity not entered; heat sink effect was not assessed.")
 
@@ -404,7 +430,7 @@ def evaluate_combined_stress(
     s_long_out = axial_mpa + sif_io * bending_mpa
     s_long = max(abs(s_long_in), abs(s_long_out))
     vm = math.sqrt(max(0.0, hoop_mpa ** 2 - hoop_mpa * s_long + s_long ** 2 + 3.0 * shear_mpa ** 2))
-    ratio = vm / allowable_mpa if allowable_mpa > 0.0 else 0.0
+    ratio = vm / allowable_mpa if allowable_mpa > 0.0 else float("inf")
     return {
         "hoop_mpa": hoop_mpa,
         "s_longitudinal_max_mpa": s_long,
@@ -412,7 +438,7 @@ def evaluate_combined_stress(
         "von_mises_mpa": vm,
         "allowable_mpa": allowable_mpa,
         "utilization": ratio,
-        "pass": ratio <= 1.0,
+        "pass": (allowable_mpa > 0.0 and ratio <= 1.0),
         "sif_ii": sif_ii,
         "sif_io": sif_io,
     }
@@ -728,7 +754,7 @@ def evaluate_pressurized_hot_tap_sleeve(
 
     face_ok = True if end_face_mm is None else (max(0.0, end_face_mm) <= end_face_limit + 1e-9)
     chamfer_ok = chamfer_deg >= 45.0 - 1e-9
-    passed = face_ok and chamfer_ok
+    passed = (S_allow > 0.0) and face_ok and chamfer_ok
 
     if not face_ok:
         msg = _vmsg(
