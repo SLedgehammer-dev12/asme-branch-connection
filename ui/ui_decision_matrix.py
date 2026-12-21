@@ -523,7 +523,6 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
         ),
         hovermode="closest",
         height=600,
-        width=900,
     )
     
     # Mevcut konumu işaretle
@@ -533,7 +532,7 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
             x=[current_d_ratio],
             y=[current_stress_ratio],
             mode="markers",
-            marker=dict(size=15, color="black", symbol="star"),
+            marker=dict(size=15, color="#F59E0B", line=dict(color="#0F172A", width=1.5), symbol="star"),
             name=current_label,
             hovertext=f"<b>{current_label}</b><br>{t('dm.hover_stress', 'Stres')}: {current_stress_ratio:.1%}<br>{t('dm.hover_d_over_d', 'd/D')}: {current_d_ratio:.1%}",
             hoverinfo="text",
@@ -566,7 +565,7 @@ def create_decision_matrix_figure(current_stress_ratio=None, current_d_ratio=Non
             bgcolor="white",
             bordercolor="black",
             borderwidth=1,
-            font=dict(size=11),
+            font=dict(size=11, color="#0F172A"),
         )
     
     # Grid çizgileri

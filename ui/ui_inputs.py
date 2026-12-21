@@ -6,7 +6,7 @@ import os
 import streamlit as st
 import fitting_database as db
 import engine
-from ui.ui_utils import get_wt_options, parse_wt
+from ui.ui_utils import asset_path, get_wt_options, parse_wt
 from units import (
     UnitSystem,
     temp_c_to_f,
@@ -26,19 +26,21 @@ PIPE_DATA_FULL = db.PIPE_SCHEDULES
 
 def render_sidebar_settings():
     """Sidebar: global proje ayarları (birim sistemi) ve kısa yönlendirme."""
-    logo_path = "assets/app_icon.png" if os.path.exists("assets/app_icon.png") else "assets/tee.svg"
+    app_icon = asset_path("assets/app_icon.png")
+    tee_icon = asset_path("assets/tee.svg")
+    logo_path = app_icon if os.path.exists(app_icon) else tee_icon
     if os.path.exists(logo_path):
         st.image(logo_path, caption="ASME B31.8 Pipeline Engineering", width="stretch")
 
     st.header(t("sidebar.project_settings"))
-    unit_system = st.radio(
+    st.radio(
         t("sidebar.unit_system"),
         ["metric", "imperial"],
         index=0,
         format_func=lambda x: t("sidebar.unit_metric") if x == "metric" else t("sidebar.unit_imperial"),
+        key="unit_system",
         help=t("inputs.unit_system_help", "Girdi ve sonuçlar seçilen birim sistemine göre dönüştürülür (motor daima metric hesaplar)."),
     )
-    st.session_state["unit_system"] = unit_system
 
     st.selectbox(
         t("sidebar.language", "Dil / Language"),
@@ -87,7 +89,7 @@ def render_technical_inputs():
         P_unit = c2.selectbox(t("inputs.unit_label"), ["Barg", "MPa", "PSI", "Bara"], key="tech_p_unit")
     else:
         # Imperial: psi-g cinsinden giriş; motora PSI birimi ile aktarılır
-        P_val = st.number_input(t("inputs.pressure_psi"), value=1015.0, step=10.0, key="tech_p_val")
+        P_val = st.number_input(t("inputs.pressure_psi"), value=1015.0, step=10.0, key="tech_p_val_imperial")
         P_unit = "PSI"
         st.caption(t("inputs.pressure_psi_caption", "Basınç psi-g olarak girilir; hesaplarda MPa'ya çevrilir."))
 
@@ -203,6 +205,7 @@ def render_technical_inputs():
             t("inputs.sleeve_label", "Manşon basınç sınırı (ASME B31.8-2025)"),
             ["basınçlı", "takviye"],
             index=0,
+            key="tech_sleeve_pressure_radio",
             format_func=lambda x: (
                 t("inputs.sleeve_pressure", "Basınçlı hot tap tee manşonu (uçları çevresel kaynaklı) — 831.4.2(j)")
                 if x == "basınçlı"
@@ -349,40 +352,40 @@ def render_pipe_inputs():
         if abs(float(b_smys) - float(b_nominal_smys)) > 1e-6:
             st.caption(t("ux11.smys_override", "SMYS katalog değerinden farklı: {val} (katalog {cat}).", val=us.fmt_stress(b_smys, 0), cat=us.fmt_stress(b_nominal_smys, 0)))
 
-        st.divider()
-        use_manual = st.checkbox(
-            t("inputs.manual_label", "Manuel çap / kalınlık girişi (standart dışı)"),
-            help=t("inputs.manual_help", "Listede olmayan borular için OD ve WT elle girilir."),
-        )
+    st.divider()
+    use_manual = st.checkbox(
+        t("inputs.manual_label", "Manuel çap / kalınlık girişi (standart dışı)"),
+        help=t("inputs.manual_help", "Listede olmayan borular için OD ve WT elle girilir."),
+    )
 
-        if use_manual:
-            lu = us.LENGTH_UNIT[us.system]
-            od_min = 10.0 if us.is_metric else length_mm_to_in(10.0)
-            wt_min = 1.0 if us.is_metric else length_mm_to_in(1.0)
-            od_step = 1.0 if us.is_metric else 0.1
-            wt_step = 0.1 if us.is_metric else 0.01
-            r_od_val = float(run_data["OD_mm"]) if us.is_metric else length_mm_to_in(run_data["OD_mm"])
-            r_wt_val = float(run_data["WT_mm"]) if us.is_metric else length_mm_to_in(run_data["WT_mm"])
-            b_od_val = float(branch_data["OD_mm"]) if us.is_metric else length_mm_to_in(branch_data["OD_mm"])
-            b_wt_val = float(branch_data["WT_mm"]) if us.is_metric else length_mm_to_in(branch_data["WT_mm"])
+    if use_manual:
+        lu = us.LENGTH_UNIT[us.system]
+        od_min = 10.0 if us.is_metric else length_mm_to_in(10.0)
+        wt_min = 1.0 if us.is_metric else length_mm_to_in(1.0)
+        od_step = 1.0 if us.is_metric else 0.1
+        wt_step = 0.1 if us.is_metric else 0.01
+        r_od_val = float(run_data["OD_mm"]) if us.is_metric else length_mm_to_in(run_data["OD_mm"])
+        r_wt_val = float(run_data["WT_mm"]) if us.is_metric else length_mm_to_in(run_data["WT_mm"])
+        b_od_val = float(branch_data["OD_mm"]) if us.is_metric else length_mm_to_in(branch_data["OD_mm"])
+        b_wt_val = float(branch_data["WT_mm"]) if us.is_metric else length_mm_to_in(branch_data["WT_mm"])
 
-            c1, c2, c3, c4 = st.columns(4)
-            r_od_manual = c1.number_input(t("inputs.run_od_label", "Ana Hat OD ({lu})", lu=lu), min_value=od_min, value=r_od_val, step=od_step)
-            r_wt_manual = c2.number_input(t("inputs.run_wt_label", "Ana Hat WT ({lu})", lu=lu), min_value=wt_min, value=r_wt_val, step=wt_step)
-            b_od_manual = c3.number_input(t("inputs.branch_od_label", "Branşman OD ({lu})", lu=lu), min_value=od_min, value=b_od_val, step=od_step)
-            b_wt_manual = c4.number_input(t("inputs.branch_wt_label", "Branşman WT ({lu})", lu=lu), min_value=wt_min, value=b_wt_val, step=wt_step)
+        c1, c2, c3, c4 = st.columns(4)
+        r_od_manual = c1.number_input(t("inputs.run_od_label", "Ana Hat OD ({lu})", lu=lu), min_value=od_min, value=r_od_val, step=od_step)
+        r_wt_manual = c2.number_input(t("inputs.run_wt_label", "Ana Hat WT ({lu})", lu=lu), min_value=wt_min, value=r_wt_val, step=wt_step)
+        b_od_manual = c3.number_input(t("inputs.branch_od_label", "Branşman OD ({lu})", lu=lu), min_value=od_min, value=b_od_val, step=od_step)
+        b_wt_manual = c4.number_input(t("inputs.branch_wt_label", "Branşman WT ({lu})", lu=lu), min_value=wt_min, value=b_wt_val, step=wt_step)
 
-            r_od_manual_mm = r_od_manual if us.is_metric else length_in_to_mm(r_od_manual)
-            r_wt_manual_mm = r_wt_manual if us.is_metric else length_in_to_mm(r_wt_manual)
-            b_od_manual_mm = b_od_manual if us.is_metric else length_in_to_mm(b_od_manual)
-            b_wt_manual_mm = b_wt_manual if us.is_metric else length_in_to_mm(b_wt_manual)
+        r_od_manual_mm = r_od_manual if us.is_metric else length_in_to_mm(r_od_manual)
+        r_wt_manual_mm = r_wt_manual if us.is_metric else length_in_to_mm(r_wt_manual)
+        b_od_manual_mm = b_od_manual if us.is_metric else length_in_to_mm(b_od_manual)
+        b_wt_manual_mm = b_wt_manual if us.is_metric else length_in_to_mm(b_wt_manual)
 
-            run_data["OD_mm"] = r_od_manual_mm
-            run_data["WT_mm"] = r_wt_manual_mm
-            run_data["NPS"] = f"Manuel {r_od_manual_mm:.1f}mm"
-            branch_data["OD_mm"] = b_od_manual_mm
-            branch_data["WT_mm"] = b_wt_manual_mm
-            branch_data["NPS"] = f"Manuel {b_od_manual_mm:.1f}mm"
+        run_data["OD_mm"] = r_od_manual_mm
+        run_data["WT_mm"] = r_wt_manual_mm
+        run_data["NPS"] = f"Manuel {r_od_manual_mm:.1f}mm"
+        branch_data["OD_mm"] = b_od_manual_mm
+        branch_data["WT_mm"] = b_wt_manual_mm
+        branch_data["NPS"] = f"Manuel {b_od_manual_mm:.1f}mm"
 
     st.caption(t("ux1.d_d_ratio_hint", "d/D (branşman/ana hat çap oranı) karar matrisi hücresini ve fitting seçimini belirler; oran büyüdükçe daha güçlü takviye gerekir."))
 

@@ -27,15 +27,13 @@ from version import __version_label__
 from i18n import t, get_language
 import fitting_database as db
 
-FITTING_MATERIALS_DB = db.FITTING_MATERIALS_BY_STANDARD
-
 
 @st.cache_data(show_spinner="Rapor hazırlanıyor...", max_entries=4)
 def _cached_html_report(P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp, mill_tol_percent, thickness_basis,
                         branch_angle_deg, location_class, facility_type, seam_type, fitting_smys,
                         hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
                         weld_legs, pad_props, run_data, branch_data, ar,
-                        project_name, doc_no, revision, prepared_by, checked_by, approved_by):
+                        project_name, doc_no, revision, prepared_by, checked_by, approved_by, lang="tr"):
     eng = PipelineExpertEngine(
         P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm, op_type=op_type,
         weld_legs=weld_legs, pad_props=pad_props, design_temp=design_temp,
@@ -44,7 +42,7 @@ def _cached_html_report(P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_te
         location_class=location_class, facility_type=facility_type, seam_type=seam_type,
         hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
         hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-        lang="tr",
+        lang=lang,
     )
     return eng.generate_html_report(
         run_data, branch_data, ar,
@@ -76,7 +74,8 @@ def _cached_fitting_dimensions(run, branch, dm_res, d_hole_type, selected_fittin
 
 def _safe_filename(value: str) -> str:
     """Serbest metin doc_no'yu dosya adı için güvenli hale getirir (path traversal koruması)."""
-    return re.sub(r"[^A-Za-z0-9._-]", "_", str(value or "report"))
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", str(value or "report")).lstrip(".")[:100]
+    return cleaned or "report"
 
 # fitting -> form görünürlüğü (Aşama 2 dinamik form)
 FITTING_FORM_SPEC = {
@@ -88,6 +87,11 @@ FITTING_FORM_SPEC = {
     "SADDLE (Half-Sleeve)": {"weld": "dual", "pad": True, "sleeve_radio": False},
     "FABRICATED BRANCH (Takviyesiz)": {"weld": "single", "pad": False, "sleeve_radio": False},
 }
+
+
+def get_fitting_form_spec(fitting_type: str) -> dict:
+    """Return Stage-2 form visibility specification with safe fallback."""
+    return FITTING_FORM_SPEC.get(fitting_type, {"weld": "single", "pad": False, "sleeve_radio": False})
 
 
 def render_analysis_results(analysis_results, dm_res, run_data, branch_data, selected_fitting, eng_kwargs):
@@ -324,13 +328,17 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.markdown("**Alan Bileşenleri**")
             for c in ad.get("components", []):
                 note = f" — _{c['note']}_" if c.get("note") else ""
+                val_raw = c.get("value")
+                val_str = us.fmt_area(float(val_raw)) if isinstance(val_raw, (int, float)) else f"- {us.AREA_UNIT[us.system]}"
                 st.markdown(
                     f"- **{c.get('code', '')}** ({c.get('label', '')}) = "
-                    f"{c.get('value', '-')} {us.AREA_UNIT[us.system]}: `{c.get('formula', '')}`{note}"
+                    f"{val_str}: `{c.get('formula', '')}`{note}"
                 )
-            st.caption(
-                f"A_req = {ad.get('A_req', '-')} {us.AREA_UNIT[us.system]} | A_avail = {ad.get('A_avail', '-')} {us.AREA_UNIT[us.system]}"
-            )
+            a_req_val = ad.get("A_req")
+            a_avail_val = ad.get("A_avail")
+            a_req_str = us.fmt_area(float(a_req_val)) if isinstance(a_req_val, (int, float)) else f"- {us.AREA_UNIT[us.system]}"
+            a_avail_str = us.fmt_area(float(a_avail_val)) if isinstance(a_avail_val, (int, float)) else f"- {us.AREA_UNIT[us.system]}"
+            st.caption(f"A_req = {a_req_str} | A_avail = {a_avail_str}")
             st.caption(ad.get("basis", ""))
 
     # 2D & 3D Dinamik CAD Çizim Sekmeleri
@@ -440,7 +448,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 st.caption(
                     t(
                         "ux15.hot_tap_method",
-                        "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; üst sınır 7.0 MPa(g). Konservatif Barlow: {barlow} MPa.",
+                        "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; üst sınır 7.0 MPa(g). Konservatif Barlow: {barlow}.",
                         barlow=us.fmt_pressure(ht.get('P_safe_MPa', 0)),
                     )
                 )
@@ -626,11 +634,14 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             eng_kwargs.get("pad_props", {"has_pad": False}),
             run_data, branch_data, ar,
             proj_name, doc_no, rev_no, prep_by, checked_by, approved_by,
+            lang=get_language(),
         )
+        run_nps_safe = _safe_filename(str(run_data.get('NPS', '') or 'run'))
+        br_nps_safe = _safe_filename(str(branch_data.get('NPS', '') or 'branch'))
         st.download_button(
             label=t("ux10.html_download", "📥 Profesyonel Hesap Dosyasını (HTML / PDF Yazdırılabilir) İndir"),
             data=html_report.encode("utf-8"),
-            file_name=f"{_safe_filename(doc_no)}_ASME_B31.8_{run_data.get('NPS', '')}x{branch_data.get('NPS', '')}.html",
+            file_name=f"{_safe_filename(doc_no)}_ASME_B31.8_{run_nps_safe}x{br_nps_safe}.html",
             mime="text/html; charset=utf-8",
             width="stretch",
             type="primary"
@@ -644,7 +655,6 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     st.caption(t("ux10.pdf_caption", "İmzalı / kaşeli resmi PDF hesap föyü:"))
     if st.button(t("ux10.pdf_btn", "📄 PDF Hesap Föyü Oluştur ve İndir"), width="stretch"):
         try:
-            import os
             import tempfile
             meta = ReportMeta(
                 project_name=proj_name,
@@ -655,31 +665,31 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 approved_by=approved_by,
                 revision_history=[{"rev": rev_no, "date": "2026", "desc": "Revizyon"}],
             )
-            tmpdir = tempfile.mkdtemp()
-            pdf_path = os.path.join(tmpdir, f"{_safe_filename(doc_no)}_dossier.pdf")
-            with st.spinner("PDF hazırlanıyor..."):
-                pdf_res = build_pdf_report(
-                    ar, meta, pdf_path,
-                    run_data=run_data,
-                    branch_data=branch_data,
-                    pad_props=eng_kwargs.get("pad_props", {}),
-                    weld_legs=eng_kwargs.get("weld_legs", {}),
-                    fitting_type=selected_fitting,
-                )
-            if pdf_res["error"]:
-                st.warning(pdf_res["error"])
-            else:
-                with open(pdf_path, "rb") as f:
-                    pdf_bytes = f.read()
-                st.download_button(
-                    label=t("ux10.pdf_download", "⬇️ PDF Hesap Föyünü İndir"),
-                    data=pdf_bytes,
-                    file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
-                    mime="application/pdf",
-                    width="stretch",
-                    type="secondary",
-                )
-                st.caption(t("ux8.pdf_desc", "PDF: imzalı/kaşeli resmi hesap föyü olarak üretilir."))
+            with tempfile.TemporaryDirectory() as tmpdir:
+                pdf_path = os.path.join(tmpdir, f"{_safe_filename(doc_no)}_dossier.pdf")
+                with st.spinner("PDF hazırlanıyor..."):
+                    pdf_res = build_pdf_report(
+                        ar, meta, pdf_path,
+                        run_data=run_data,
+                        branch_data=branch_data,
+                        pad_props=eng_kwargs.get("pad_props", {}),
+                        weld_legs=eng_kwargs.get("weld_legs", {}),
+                        fitting_type=selected_fitting,
+                    )
+                if pdf_res["error"]:
+                    st.warning(pdf_res["error"])
+                else:
+                    with open(pdf_path, "rb") as f:
+                        pdf_bytes = f.read()
+                    st.download_button(
+                        label=t("ux10.pdf_download", "⬇️ PDF Hesap Föyünü İndir"),
+                        data=pdf_bytes,
+                        file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
+                        mime="application/pdf",
+                        width="stretch",
+                        type="secondary",
+                    )
+                    st.caption(t("ux8.pdf_desc", "PDF: imzalı/kaşeli resmi hesap föyü olarak üretilir."))
         except Exception as e:
             logging.getLogger(__name__).info("PDF oluşturulamadı: %s", e)
             st.error("PDF oluşturulamadı. Ayrıntılar loglarda.")
@@ -768,7 +778,7 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
                 )
             )
 
-    spec = FITTING_FORM_SPEC.get(selected_fitting, {"weld": "single", "pad": False, "sleeve_radio": False})
+    spec = get_fitting_form_spec(selected_fitting)
 
     # Motor önerisi (Aşama 2 dinamik form varsayılanları — parite: engine.propose_fitting_dimensions)
     sleeve_pressure_pre = st.session_state.get(
@@ -1005,9 +1015,10 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
             sleeve_pressure_containing=st.session_state.get("sleeve_pressure_containing", extra_kwargs.get("sleeve_pressure_containing", True)),
             lang=get_language(),
         )
-        # Analizde kullanılan geometriyi kalıcı hale getir (Step 3 bayat geometri önlemi)
+        # Analizde kullanılan geometri ve mühendislik parametrelerini kalıcı hale getir
         st.session_state.run_data = run_data
         st.session_state.branch_data = branch_data
+        st.session_state.analysis_eng_kwargs = dict(st.session_state.current_eng_kwargs)
         with st.spinner("Hesaplanıyor..."):
             res = eng.analyze(run_data, branch_data, selected_fitting)
         st.session_state.analysis_results = res

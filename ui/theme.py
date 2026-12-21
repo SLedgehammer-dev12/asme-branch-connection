@@ -27,7 +27,7 @@ THEME_OPTIONS: Dict[str, str] = {
 }
 
 ACCENTS: Dict[str, str] = {
-    "green": "#4CAF50",
+    "green": "#15803D",
     "blue": "#2563EB",
     "orange": "#EA580C",
     "slate": "#475569",

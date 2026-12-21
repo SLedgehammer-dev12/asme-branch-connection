@@ -163,6 +163,35 @@ class TestReportPdf:
             # asıl garanti: build hatasız + font kayıtlı.
             assert report_pdf._FONT_TR not in ("Helvetica",)
 
+    def test_pdf_hot_tap_split_tee_and_exempt_branches(self):
+        import report_pdf as legacy_shim
+        from engine import PipelineExpertEngine
+
+        assert legacy_shim.build_pdf_report is build_pdf_report
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "10"}
+        eng = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 450.0},
+            design_temp=20.0, fitting_smys=360.0,
+            hot_tap_flow_ms=5.0, hot_tap_fluid="gas", sleeve_pressure_containing=True,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        meta = ReportMeta(project_name="HT", doc_number="CALC-HT-1", revision="0")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "ht.pdf")
+            out_res = build_pdf_report(res, meta, out, run_data=run, branch_data=branch, fitting_type="SPLIT TEE")
+            assert out_res["error"] is None
+            assert os.path.getsize(out) > 2000
+
+        res_ex = dict(res, is_exempt=True, Pressure_Adequate=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            out2 = os.path.join(tmp, "ex.pdf")
+            out_res2 = build_pdf_report(res_ex, meta, out2)
+            assert out_res2["error"] is None
+
+
 
 class TestFittingCatalog:
     def test_wall_tolerance_known_standards(self):

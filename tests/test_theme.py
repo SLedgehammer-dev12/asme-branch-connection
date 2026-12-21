@@ -35,11 +35,8 @@ def test_apply_and_selector_are_callable():
     assert not inspect.iscoroutinefunction(theme.apply_theme)
 
 
-def test_get_theme_mode_defaults_without_session():
-    # session_state erişimi olmayan bare modda da hata vermemeli
-    try:
-        mode = theme.get_theme_mode()
-        assert mode in theme.THEME_OPTIONS
-    except Exception:
-        # Streamlit session_state yoksa (bare script) bu beklenen olabilir
-        pass
+def test_get_theme_mode_defaults_without_session(monkeypatch):
+    monkeypatch.setattr(theme.st, "session_state", {}, raising=False)
+    assert theme.get_theme_mode() == "system"
+    monkeypatch.setattr(theme.st, "session_state", {"theme_mode": "dark"}, raising=False)
+    assert theme.get_theme_mode() == "dark"

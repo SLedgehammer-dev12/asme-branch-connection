@@ -246,7 +246,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     <button id="bLabel" class="on">Etiketler</button>
     <button id="bReset">Görünümü sıfırla</button>
     <button id="bIso" class="preset">İzometrik</button>
-    <button id="bCross" class="preset">Kesit</button>
+    <button id="bCross" class="preset">Ön kesit</button>
     <button id="bTop" class="preset">Üst</button>
   </div>
   <div id="legend"></div>
@@ -295,7 +295,7 @@ const alpha = betaRad - Math.PI / 2;   // branch tilt about Z
 
 const maxExtent = Math.max(R * 2.4, halfLen * 1.1, R + branchH + Rb, (F.l_sleeve || 0) / 2 + R);
 const camDist = maxExtent * 3.6;
-const PIPE_OP = cutaway ? 0.92 : 0.38;
+let pipeOp = cutaway ? 0.92 : 0.38;
 
 function project(pt){
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
@@ -332,7 +332,7 @@ function pushQuad(p00,p10,p11,p01, fill, stroke, lw, depthBias){
 function shadeSteel(aMid){
   const l = 0.55 + 0.45 * Math.sin(aMid + 0.5);
   const r = Math.round(128 + 72*l), g = Math.round(150 + 70*l), b = Math.round(185 + 62*l);
-  return `rgba(${r},${g},${b},${PIPE_OP})`;
+  return `rgba(${r},${g},${b},${pipeOp})`;
 }
 
 // --- Run pipe cylinder (axis X) ---
@@ -350,13 +350,13 @@ function addRunCylinder(){
         {x:x1,y:R*Math.sin(a0),z:R*Math.cos(a0)},
         {x:x1,y:R*Math.sin(a1),z:R*Math.cos(a1)},
         {x:x0,y:R*Math.sin(a1),z:R*Math.cos(a1)},
-        shadeSteel(aMid), `rgba(51,85,130,${0.35*PIPE_OP})`, 0.5, 0);
+        shadeSteel(aMid), `rgba(51,85,130,${0.35*pipeOp})`, 0.5, 0);
       pushQuad(
         {x:x0,y:Ri*Math.sin(a0),z:Ri*Math.cos(a0)},
         {x:x1,y:Ri*Math.sin(a0),z:Ri*Math.cos(a0)},
         {x:x1,y:Ri*Math.sin(a1),z:Ri*Math.cos(a1)},
         {x:x0,y:Ri*Math.sin(a1),z:Ri*Math.cos(a1)},
-        `rgba(30,41,59,${Math.min(0.95, PIPE_OP*1.1)})`, 'rgba(30,41,59,0.2)', 0.5, -0.1);
+        `rgba(30,41,59,${Math.min(0.95, pipeOp*1.1)})`, 'rgba(30,41,59,0.2)', 0.5, -0.1);
     }
   }
   const nTE = 40;
@@ -608,7 +608,14 @@ function drawLabels(){
 }
 
 // --- Render ---
+let rafPending = false;
+function scheduleRender(){
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(function(){ rafPending = false; render(); });
+}
 function render(){
+  pipeOp = cutaway ? 0.92 : 0.38;
   quads.length = 0; lines.length = 0; sections.length = 0;
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -675,7 +682,6 @@ function render(){
   }
 
   if (showLabels) drawLabels();
-  document.getElementById('legend').innerHTML = legendHTML();
 
   ctx.restore();
 }
@@ -701,7 +707,7 @@ window.addEventListener('mousemove', function(e){
   if (!drag) return;
   yaw = drag.yaw + (e.clientX - drag.x)*0.008;
   pitch = Math.max(-1.45, Math.min(1.45, drag.pitch + (e.clientY - drag.y)*0.008));
-  render();
+  scheduleRender();
 });
 window.addEventListener('mouseup', function(){ drag=null; cv.classList.remove('drag'); });
 cv.addEventListener('wheel', function(e){
@@ -717,10 +723,11 @@ cv.addEventListener('touchmove', function(e){
   const t=e.touches[0];
   yaw = drag.yaw + (t.clientX - drag.x)*0.008;
   pitch = Math.max(-1.45, Math.min(1.45, drag.pitch + (t.clientY - drag.y)*0.008));
-  render();
+  scheduleRender();
 }, {passive:true});
 cv.addEventListener('touchend', function(){ drag=null; });
 
+document.getElementById('legend').innerHTML = legendHTML();
 render();
 })();
 </script>

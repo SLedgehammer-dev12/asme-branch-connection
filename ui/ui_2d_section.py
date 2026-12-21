@@ -228,11 +228,11 @@ def build_section_svg(
                 [(-half_pad, y_bot_h), (half_pad, y_bot_h), (half_pad, y_bot_h - t_pad), (-half_pad, y_bot_h - t_pad)],
                 _C_A4_FILL, _C_A4_STROKE, 1.4,
             )
-            if is_saddle:
-                fig.poly(
-                    [(-half_pad, y_bot_h), (half_pad, y_bot_h), (half_pad, y_bot_h - t_pad), (-half_pad, y_bot_h - t_pad)],
-                    "none", _C_A4_STROKE, 1.0, dash="4 3",
-                )
+        elif is_saddle:
+            fig.poly(
+                [(-half_pad, y_bot_h), (half_pad, y_bot_h), (half_pad, y_bot_h - t_pad), (-half_pad, y_bot_h - t_pad)],
+                "none", _C_A4_STROKE, 1.0, dash="4 3",
+            )
 
     # ------------------------------------------------------------------
     # 5. Branşman duvarları (sol / sağ)

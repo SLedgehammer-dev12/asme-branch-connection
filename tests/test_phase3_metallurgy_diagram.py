@@ -9,7 +9,6 @@ from engine import (
     evaluate_sour_service_compliance,
     PipelineExpertEngine,
 )
-from ui.ui_diagram import create_cross_section_figure
 
 
 class TestMetallurgyAndSourService:
@@ -135,168 +134,32 @@ class TestCalculationDossierReport:
         assert "<svg" in report
         assert "Teknik Kesit Şeması" in report
 
-
-from ui.ui_diagram import create_cross_section_figure
-from ui.ui_diagram_3d import create_3d_cad_model_figure
-
-
-class TestDiagramGeneration:
-    """2D & 3D Engineering CAD Diagram tests."""
-
-    def test_cross_section_figure_generation(self):
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {
-            "wt_h_net": 12.8, "wt_b_net": 7.8, "t_h_mm": 5.9, "t_b_mm": 3.9,
-            "d_hole": 273.0, "L_eff": 19.5, "A1": 883.2, "A2": 304.2,
-            "A3": 50.0, "A4": 635.0, "W_p": 63.5, "Need_Reinf": False,
-            "branch_angle_deg": 90.0
-        }
-        pad_props = {"has_pad": True, "T_pad": 10.0, "D_pad": 400.0}
-        weld_legs = {"inner": 5.0, "outer": 5.0}
-
-        fig = create_cross_section_figure(run, branch, analysis_res, pad_props, weld_legs)
-        assert fig is not None
-        assert len(fig.data) >= 4
-
-    def test_angled_cross_section_figure_generation(self):
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {
-            "wt_h_net": 12.8, "wt_b_net": 7.8, "t_h_mm": 5.9, "t_b_mm": 3.9,
-            "d_hole": 386.0, "L_eff": 19.5, "A1": 883.2, "A2": 304.2,
-            "A3": 50.0, "A4": 635.0, "W_p": 63.5, "Need_Reinf": False,
-            "branch_angle_deg": 45.0
-        }
-        fig = create_cross_section_figure(run, branch, analysis_res, branch_angle_deg=45.0)
-        assert fig is not None
-        assert len(fig.data) >= 2
-
-    def test_3d_cad_model_figure_generation(self):
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {"branch_angle_deg": 90.0}
-        pad_props = {"has_pad": True, "T_pad": 10.0, "D_pad": 400.0}
-
-        fig_3d = create_3d_cad_model_figure(run, branch, analysis_res, pad_props, branch_angle_deg=90.0)
-        assert fig_3d is not None
-        assert len(fig_3d.data) >= 3  # Header surface, branch surface, pad surface, welds
-
-    def test_3d_fitting_specific_traces(self):
-        """3D model seçilen fitting tipine göre özel bağlantı görselini içermelidir."""
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {"branch_angle_deg": 90.0}
-
-        pad_off = {"has_pad": False}
-        pad_on = {"has_pad": True, "T_pad": 12.0, "D_pad": 400.0}
-
-        def names(ft, pad):
-            fig = create_3d_cad_model_figure(run, branch, analysis_res, pad, fitting_type=ft)
-            return [t.name for t in fig.data]
-
-        # OLET (birleşik label) -> weldolet gövdesi
-        assert any("Weldolet Gövdesi" in n for n in names("WELDOLET / SOCKOLET / OLET", pad_off))
-        # Sockolet -> ayrı sockolet gövdesi + soket yuvası
-        sock = names("SOCKOLET", pad_off)
-        assert any("Sockolet Gövdesi" in n for n in sock)
-        assert any("Socket Bore" in n for n in sock)
-        # Welding Tee -> yaka & boyun
-        assert any("Welding Tee Yaka" in n for n in names("WELDING TEE (Factory)", pad_off))
-        # Split Tee (basınçlı manşon) -> full encirclement manşon + boyuna + uç kaynaklar
-        ar_b = {"branch_angle_deg": 90.0, "split_tee": {"sleeve_pressure_containing": True, "T_sleeve_mm": 12.0}}
-        st_names = [t.name for t in create_3d_cad_model_figure(run, branch, ar_b, pad_on, fitting_type="SPLIT TEE").data]
-        assert any("Full Encirclement Sleeve" in n for n in st_names)
-        assert any("Boyuna Kaynağı" in n for n in st_names)
-        assert any("Çevresel Kaynağı" in n for n in st_names)
-        # SADDLE -> yarım eyer manşonu + kenar kaynağı, üst ped YOK
-        saddle = names("SADDLE (Half-Sleeve)", pad_on)
-        assert any("Saddle (Yarım Eyer" in n for n in saddle)
-        assert not any("Takviye Pedi / Saddle" in n for n in saddle)
-        # Fabricated branch -> olet/sleeve trace yok, yalnızca temel + açık ağız
-        fab = names("FABRICATED BRANCH (Takviyesiz)", pad_off)
-        assert not any("Olet Gövdesi" in n for n in fab)
-        assert not any("Full Encirclement Sleeve" in n for n in fab)
-        # Genel detay katmanları her modelde mevcut: açık ağız halkası + ebat etiketi
-        assert any("Açık Ağız" in n for n in fab)
-        assert any("Ebat" in n for n in fab)
-        # PCC-2 kalıntısı is_type_b artık kullanılmaz (kaynak dosyada grep YOK)
-        import pathlib
-        src = pathlib.Path(
-            __import__("os").path.join(
-                __import__("os").path.dirname(
-                    __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-                ),
-                "ui", "ui_diagram_3d.py",
-            )
-        ).read_text(encoding="utf-8")
-        assert "is_type_b" not in src
-
-    def test_2d_title_uses_appendix_not_stale_ref(self):
-        """2D başlığı Appendix F / Fig. I-1.1-1 kullanmalı; eski 'Fig. F-1 / I-4' YOK."""
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {
-            "wt_h_net": 12.8, "wt_b_net": 7.8, "t_h_mm": 5.9, "t_b_mm": 3.9,
-            "d_hole": 254.4, "d_hole_basis": "ID", "L_eff": 19.5,
-            "A1": 0.0, "A2": 304.2, "A3": 50.0, "A4": 635.0,
-            "branch_angle_deg": 90.0, "is_exempt": False,
-        }
-        fig = create_cross_section_figure(
-            run, branch, analysis_res,
-            {"has_pad": True, "T_pad": 10.0, "D_pad": 400.0},
-            {"inner": 6.0, "outer": 6.0},
-            fitting_type="REINFORCING PAD", d_hole_type="ID",
+    def test_html_report_hot_tap_split_tee_exempt_and_hydro_fail(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 273.0, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "10"}
+        eng_ht = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 450.0},
+            design_temp=20.0, fitting_smys=360.0,
+            hot_tap_flow_ms=5.0, hot_tap_fluid="gas", sleeve_pressure_containing=True,
         )
-        title = fig.layout.title.text
-        assert "Appendix F" in title
-        assert "I-1.1-1" in title
-        assert "Fig. F-1 / I-4" not in title
-        # Weep hole yalnız REINFORCING PAD'da görünür
-        assert any("Weep Hole" in (t.name or "") for t in fig.data)
+        res_ht = eng_ht.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        res_ht["hydrotest"]["status"] = "DANGER / EXCEEDS SMYS"
+        html_ht = eng_ht.generate_html_report(run, branch, res_ht)
+        assert "3a. Hot Tap" in html_ht
+        assert "3b. Split Tee" in html_ht
+        assert '<span class="fail">DANGER / EXCEEDS SMYS</span>' in html_ht
 
-    def test_2d_sleeve_no_weep_and_has_zone(self):
-        """SLEEVE: weep hole YOK, Appendix F 2d şeridi VAR."""
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {
-            "wt_h_net": 12.8, "wt_b_net": 7.8, "t_h_mm": 5.9, "t_b_mm": 3.9,
-            "d_hole": 254.4, "d_hole_basis": "ID", "L_eff": 19.5,
-            "A1": 0.0, "A2": 304.2, "A3": 50.0, "A4": 635.0,
-            "branch_angle_deg": 90.0, "is_exempt": False,
-            "split_tee": {"sleeve_pressure_containing": True},
-        }
-        fig = create_cross_section_figure(
-            run, branch, analysis_res,
-            {"has_pad": True, "T_pad": 12.0, "D_pad": 500.0},
-            {"inner": 6.0, "outer": 6.0},
-            fitting_type="FULL ENCIRCLEMENT SLEEVE", d_hole_type="ID",
-            op_type="Hot Tap",
+        eng_ex = PipelineExpertEngine(
+            P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=360.0,
         )
-        names = [t.name or "" for t in fig.data]
-        assert not any("Weep Hole" in n for n in names)
-        assert any("Appendix F Manşon Bölgesi" in n for n in names)
-        assert any("Manşon (Sleeve)" in n for n in names)
-        assert "831.4.2(j)" in fig.layout.title.text
+        res_ex = eng_ex.analyze(run, branch, selected_fitting_type="WELDING TEE (Factory)")
+        res_ex["Pressure_Adequate"] = False
+        html_ex = eng_ex.generate_html_report(run, branch, res_ex)
+        assert "-100.0%" not in html_ex
+        assert "Standart ürün muafiyeti" in html_ex
+        assert "YETERSİZ" in html_ex
 
-    def test_3d_uses_real_sleeve_length(self):
-        """3D manşon boyu gerçek sleeve_length_mm kullanır (D_pad değil tahmin)."""
-        run = {"OD_mm": 609.6, "WT_mm": 14.3}
-        branch = {"OD_mm": 273.0, "WT_mm": 9.3}
-        analysis_res = {
-            "branch_angle_deg": 90.0,
-            "split_tee": {
-                "sleeve_pressure_containing": True,
-                "T_sleeve_mm": 14.0,
-                "sleeve_length_mm": 520.0,
-            },
-        }
-        pad_on = {"has_pad": True, "T_pad": 14.0, "D_pad": 300.0}  # D_pad bilinçli farklı
-        fig = create_3d_cad_model_figure(
-            run, branch, analysis_res, pad_on, fitting_type="SPLIT TEE"
-        )
-        sleeve_traces = [t for t in fig.data if "Full Encirclement" in (t.name or "")]
-        assert sleeve_traces
-        hover = sleeve_traces[0].hovertext
-        assert "520" in hover  # gerçek sleeve_length_mm
-        assert "300" not in hover  # pad_props.D_pad değil

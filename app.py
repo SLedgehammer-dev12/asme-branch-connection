@@ -4,6 +4,7 @@ ASME B31.8 Pipeline Designer - Streamlit Arayüzü (2D/3D CAD & Multiplatform Re
 
 import json
 import logging
+import os
 from datetime import datetime
 from html import escape
 import streamlit as st
@@ -17,7 +18,7 @@ if not logging.getLogger().handlers:
 from ui.ui_inputs import render_pipe_inputs, render_sidebar_settings, render_technical_inputs
 from ui.ui_recommendations import render_step1_recommendations, render_step2_recommendations
 from ui.ui_analysis import render_fitting_analysis, render_analysis_results
-from ui.ui_utils import validate_saved_inputs, get_wt_options, parse_wt
+from ui.ui_utils import asset_path, validate_saved_inputs, get_wt_options, parse_wt
 from units import temp_c_to_f, length_mm_to_in, pressure_from_mpa
 import engine
 import fitting_database as db
@@ -81,7 +82,7 @@ def _preapply_saved_inputs():
             )
         else:
             st.session_state["tech_p_unit"] = "PSI"
-            st.session_state["tech_p_val"] = pressure_from_mpa(
+            st.session_state["tech_p_val_imperial"] = pressure_from_mpa(
                 engine.convert_pressure_to_mpa(data["P_val"], p_unit), "PSI"
             )
 
@@ -104,7 +105,9 @@ def _preapply_saved_inputs():
 
     if data.get("sleeve_pressure_containing") is not None:
         _sleeve = bool(data["sleeve_pressure_containing"])
-        st.session_state["sleeve_pressure_form_radio"] = "basınçlı" if _sleeve else "takviye"
+        _sleeve_lbl = "basınçlı" if _sleeve else "takviye"
+        st.session_state["tech_sleeve_pressure_radio"] = _sleeve_lbl
+        st.session_state["sleeve_pressure_form_radio"] = _sleeve_lbl
         st.session_state["sleeve_pressure_containing"] = _sleeve
 
     # F faktörü: kayıtlı değer otomatik hesaptan farklıysa özel girişi aç
@@ -140,12 +143,16 @@ def _preapply_saved_inputs():
 
 # --- STATE MANAGEMENT ---
 # Initialize session state variables to control the application flow
+if "unit_system" not in st.session_state:
+    st.session_state.unit_system = "metric"
 if "step" not in st.session_state:
     st.session_state.step = 1
 if "dm_results" not in st.session_state:
     st.session_state.dm_results = None
 if "eng_kwargs" not in st.session_state:
     st.session_state.eng_kwargs = None
+if "analysis_eng_kwargs" not in st.session_state:
+    st.session_state.analysis_eng_kwargs = None
 if "run_data" not in st.session_state:
     st.session_state.run_data = None
 if "branch_data" not in st.session_state:
@@ -162,18 +169,18 @@ _preapply_saved_inputs()
 
 # --- SIFIRLAMA (?reset=1): hesaplama durumunu temizle, aynı sayfada kal ---
 if st.query_params.get("reset") == "1":
-    for _key in ("dm_results", "analysis_results", "eng_kwargs", "run_data", "branch_data"):
+    for _key in ("dm_results", "analysis_results", "eng_kwargs", "analysis_eng_kwargs", "run_data", "branch_data"):
         st.session_state[_key] = None
     st.session_state.step = 1
     st.query_params.clear()
     st.rerun()
 
 # --- UI SETUP ---
-icon_file = "assets/app_icon.png"
+icon_file = asset_path("assets/app_icon.png")
 st.set_page_config(
     page_title=f"{APP_NAME} {__version_label__}",
     layout="wide",
-    page_icon=icon_file if __import__("os").path.exists(icon_file) else "⚡",
+    page_icon=icon_file if os.path.exists(icon_file) else "⚡",
 )
 
 st.title(APP_TITLE)
@@ -259,19 +266,22 @@ with st.sidebar:
     # Yükle
     uploaded_file = st.file_uploader("JSON Dosyası Yükle", type="json")
     if uploaded_file is not None and st.button("Girdileri Yükle"):
-        try:
-            data = json.load(uploaded_file)
-            sanitized, errors = validate_saved_inputs(data)
-            if errors:
-                st.error(" ".join(errors))
-            else:
-                st.session_state.saved_inputs = sanitized
-                st.session_state.step = 1
-                st.session_state.dm_results = None
-                st.session_state.analysis_results = None
-                st.rerun()
-        except json.JSONDecodeError:
-            st.error("Geçersiz JSON dosyası.")
+        if getattr(uploaded_file, "size", 0) > 2 * 1024 * 1024:
+            st.error("Dosya boyutu 2 MB sınırını aşıyor.")
+        else:
+            try:
+                data = json.load(uploaded_file)
+                sanitized, errors = validate_saved_inputs(data)
+                if errors:
+                    st.error(" ".join(errors))
+                else:
+                    st.session_state.saved_inputs = sanitized
+                    st.session_state.step = 1
+                    st.session_state.dm_results = None
+                    st.session_state.analysis_results = None
+                    st.rerun()
+            except json.JSONDecodeError:
+                st.error("Geçersiz JSON dosyası.")
 
     st.markdown("---")
     st.header(t("sidebar.logbook"))
@@ -298,7 +308,7 @@ with st.sidebar:
                     if entry.get("analysis_result"):
                         st.write(f"**{t('ux4.log_recs', 'Öneriler')}:** {len(entry['analysis_result'].get('Recommendations', []))}")
                     if st.button(t("ux4.log_load", "Bu çalışmanın girdilerini forma yükle"), key=f"load_entry_{entry['timestamp']}", help=t("ux4.log_load_help", "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.")):
-                        st.session_state.saved_inputs = {
+                        raw_entry_inputs = {
                             "design_temp": entry.get("design_temp"),
                             "op_type": entry.get("analysis_result", {}).get("op_type", op_type),
                             "P_val": entry.get("pressure"),
@@ -310,6 +320,8 @@ with st.sidebar:
                             "run_data": entry.get("run_fitting_data"),
                             "branch_data": entry.get("branch_fitting_data"),
                         }
+                        sanitized_entry, _ = validate_saved_inputs(raw_entry_inputs)
+                        st.session_state.saved_inputs = sanitized_entry
                         st.session_state.step = 1
                         st.session_state.dm_results = None
                         st.session_state.analysis_results = None
@@ -333,16 +345,15 @@ with st.sidebar:
                         status=st.session_state.dm_results.get("status", "OK")
                     )
                     st.success("Kaydedildi!")
-                    st.session_state.logbook.save()
                 except Exception as e:
-                    st.error(f"Hata: {e}")
+                    logging.getLogger(__name__).warning("Logbook kayit hatasi: %s", e)
+                    st.error("Logbook kaydı başarısız oldu. Ayrıntılar loglarda.")
             else:
                 st.warning("Analiz henüz mevcut değil.")
 
     with col2:
         if st.button("Temizle", key="clear_logbook", width="stretch"):
             if st.session_state.logbook.clear():
-                st.session_state.logbook.save()
                 st.success("Temizlendi!")
             else:
                 st.error("Temizlenemedi.")
@@ -355,26 +366,31 @@ with st.sidebar:
         with col1:
             if st.button("Logbook'u Dışa Aktar", key="export_logbook"):
                 output_path = f"logs/project_logbook_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-                st.session_state.logbook.export_to_file(output_path)
-                st.success(f"Logbook dışa aktarıldı: {output_path}")
+                if st.session_state.logbook.export_to_file(output_path):
+                    st.success(f"Logbook dışa aktarıldı: {output_path}")
+                else:
+                    st.error("Logbook dışa aktarılamadı.")
         with col2:
             uploaded_logbook = st.file_uploader("Logbook Dosyası Yükle", type="json")
             if uploaded_logbook is not None and st.button("Logbook'u İçe Aktar", key="import_logbook"):
-                try:
-                    data = json.load(uploaded_logbook)
-                    if isinstance(data, dict) and "run_history" in data:
-                        entries = data["run_history"]
-                    elif isinstance(data, list):
-                        entries = data
-                    else:
-                        raise ValueError("Geçersiz logbook formatı")
-                    if st.session_state.logbook.merge_entries(entries):
-                        st.session_state.logbook.save()
-                        st.success("Logbook içe aktarıldı!")
-                    else:
-                        st.error("Logbook içe aktarılamadı.")
-                except Exception as e:
-                    st.error(f"İçe aktarma hatası: {e}")
+                if getattr(uploaded_logbook, "size", 0) > 2 * 1024 * 1024:
+                    st.error("Logbook dosyası 2 MB sınırını aşıyor.")
+                else:
+                    try:
+                        data = json.load(uploaded_logbook)
+                        if isinstance(data, dict) and "run_history" in data:
+                            entries = data["run_history"]
+                        elif isinstance(data, list):
+                            entries = data
+                        else:
+                            raise ValueError("Geçersiz logbook formatı")
+                        if st.session_state.logbook.merge_entries(entries):
+                            st.success("Logbook içe aktarıldı!")
+                        else:
+                            st.error("Logbook içe aktarılamadı (geçersiz kayıt şeması).")
+                    except Exception as e:
+                        logging.getLogger(__name__).warning("Logbook ice aktarma hatasi: %s", e)
+                        st.error("Logbook içe aktarılamadı. Geçerli bir JSON dosyası yükleyin.")
 
     # Görünüm / tema seçici
     render_theme_selector()
@@ -397,11 +413,10 @@ def _render_step_progress_bar():
     """Sabit alt gezinme çubuğu: 3 bölüme çapa bağlantısı + sıfırlama."""
     names = [s.strip() for s in t("app.step_names").split(",")]
     emojis = ["1️⃣", "2️⃣", "3️⃣"]
-    done_flags = [
-        False,
-        st.session_state.get("dm_results") is not None,
-        st.session_state.get("analysis_results") is not None,
-    ]
+    has_dm = st.session_state.get("dm_results") is not None
+    has_ar = st.session_state.get("analysis_results") is not None
+    done_flags = [False, has_dm, has_ar]
+    active_idx = 2 if has_ar else (1 if has_dm else 0)
     items = []
     for i in range(3):
         label = f"{emojis[i]} {names[i]}"
@@ -409,36 +424,13 @@ def _render_step_progress_bar():
         if done_flags[i]:
             cls += " done"
             label += " ✅"
+        if i == active_idx:
+            cls += " active"
         items.append(f'<a class="{cls}" href="#step-{i + 1}">{escape(label)}</a>')
     reset_label = escape(t("app.reset_recalc", "Hesaplamayı sıfırla"))
     reset_link = f'<a class="step-item step-reset" href="?reset=1">{reset_label}</a>'
-    observer_script = """
-    <script>
-    (function () {
-      var ids = ["step-1", "step-2", "step-3"];
-      var links = document.querySelectorAll('.step-bar a[href^="#step-"]');
-      if (!("IntersectionObserver" in window) || !links.length) { return; }
-      var byId = {};
-      for (var i = 0; i < ids.length; i++) {
-        var el = document.getElementById(ids[i]);
-        if (el && links[i]) { byId[ids[i]] = links[i]; }
-      }
-      var observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          var link = byId[entry.target.id];
-          if (!link) { return; }
-          if (entry.isIntersecting) {
-            for (var j = 0; j < links.length; j++) { links[j].classList.remove("active"); }
-            link.classList.add("active");
-          }
-        });
-      }, { rootMargin: "-40% 0px -40% 0px", threshold: 0 });
-      for (var id in byId) { observer.observe(document.getElementById(id)); }
-    })();
-    </script>
-    """
     st.markdown(
-        f'<nav class="step-bar" role="navigation" aria-label="{escape(t("app.step_names"))}">{"".join(items)}{reset_link}</nav>{observer_script}',
+        f'<nav class="step-bar" role="navigation" aria-label="{escape(t("app.step_names"))}">{"".join(items)}{reset_link}</nav>',
         unsafe_allow_html=True,
     )
 
@@ -505,7 +497,7 @@ def run_application():
             st.session_state.run_data,
             st.session_state.branch_data,
             st.session_state.get("selected_fitting", ""),
-            st.session_state.eng_kwargs or {},
+            st.session_state.get("analysis_eng_kwargs") or st.session_state.eng_kwargs or {},
         )
     else:
         st.warning(t("app.analysis_missing"))

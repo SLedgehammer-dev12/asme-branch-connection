@@ -6,6 +6,7 @@ sağlayan herhangi bir nesne olabilir (duck typing): P_MPa, F, E, T, CA_mm,
 op_type, design_temp. Böylece raporlama katmanı hesaplama motoruna bağımlı olmaz.
 """
 
+import logging
 from datetime import datetime
 from html import escape
 from typing import Any, Dict
@@ -82,18 +83,22 @@ def build_html_report(
 
     a_req = float(res.get("A_req", 0) or 0)
     a_avail = float(res.get("A_avail", 0) or 0)
+    is_exempt = bool(res.get("is_exempt", False))
     margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
-    if res.get("is_exempt", False):
+    if is_exempt:
         next_action = "Muaf — ek alan hesabı gerekmez; üretici kalifikasyonunu doğrulayın."
+        area_summary_line = f"A_req = {a_req:.2f} mm² · Standart ürün muafiyeti (ek alan hesabı gerekmez)"
     elif res.get("Need_Reinf", False):
         next_action = "Takviye gerekli — pad/manşon boyutlandırın veya daha büyük fitting seçin."
+        area_summary_line = f"A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%"
     else:
         next_action = "Uygun — raporu mühendis onayına sunabilirsiniz."
+        area_summary_line = f"A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%"
     summary_html = f"""
     <h2>0. Yönetici Özeti</h2>
     <div class="{'danger-box' if status_class == 'fail' else 'info-box'}">
         <b>Sonuç:</b> <span class="{status_class}">{status_text}</span><br>
-        <b>Alan telafisi:</b> A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%<br>
+        <b>Alan telafisi:</b> {area_summary_line}<br>
         <b>Basınç dayanımı:</b> {'Uygun' if res.get('Pressure_Adequate', True) else 'YETERSİZ'}<br>
         <b>Sonraki adım:</b> {next_action}
     </div>
@@ -124,15 +129,19 @@ def build_html_report(
     _ad = res.get("area_details") or {}
     _zone_rows = "".join(
         "<tr><td>{}</td><td>{} mm</td><td>{}</td></tr>".format(
-            z.get("label", ""), z.get("value", "-"), z.get("formula", "")
+            escape(str(z.get("label", ""))),
+            escape(str(z.get("value", "-"))),
+            escape(str(z.get("formula", ""))),
         )
         for z in _ad.get("zone", [])
     )
     _comp_rows = "".join(
         "<tr><td><b>{}</b> — {}</td><td>{}</td><td>{}{}</td></tr>".format(
-            c.get("code", ""), c.get("label", ""), c.get("value", "-"),
-            c.get("formula", ""),
-            (" <i>({})</i>".format(c["note"]) if c.get("note") else ""),
+            escape(str(c.get("code", ""))),
+            escape(str(c.get("label", ""))),
+            escape(str(c.get("value", "-"))),
+            escape(str(c.get("formula", ""))),
+            (" <i>({})</i>".format(escape(str(c["note"]))) if c.get("note") else ""),
         )
         for c in _ad.get("components", [])
     )
@@ -153,7 +162,8 @@ def build_html_report(
             fitting_type=res.get("selected_fitting_type"),
         )
         _schematic_svg = to_svg(_geo)
-    except Exception:
+    except Exception as exc:
+        logging.getLogger(__name__).warning("HTML report schematic SVG generation failed: %s", exc)
         _schematic_svg = ""
 
     calc_html = f"""
@@ -209,7 +219,7 @@ def build_html_report(
             <td>Hidrostatik Test Basıncı (P_test)</td>
             <td>{hydro.get('P_test_MPa',0):.3f} MPa ({hydro.get('P_test_bar',0):.1f} bar)</td>
             <td>ASME B31.8 Para 841.3.2 ({hydro.get('test_factor',1.25)} × MAOP)</td>
-            <td><span class="pass">{hydro.get('status','OK')}</span> (Stres: %{hydro.get('stress_smys_ratio',0)*100:.1f} SMYS)</td>
+            <td><span class="{'pass' if hydro.get('status', 'OK') in ('OK', 'PASS') else 'fail'}">{escape(str(hydro.get('status', 'OK')))}</span> (Stres: %{hydro.get('stress_smys_ratio',0)*100:.1f} SMYS)</td>
         </tr>
         <tr>
             <td>Takviye Pedi Vent Deliği</td>
@@ -223,7 +233,6 @@ def build_html_report(
     # Hot Tap güvenlik & basınç analizi (API RP 2201 / Battelle)
     if ctx.op_type == "Hot Tap":
         ht = res.get("hot_tap") or {}
-        ps = ht.get("P_safe_MPa") or res.get("hot_tap_safe") or {}
         flow = ht.get("flow_assessment") or {}
         safety_html += f"""
     <h2>3a. Hot Tap Güvenlik & Basınç Analizi (API RP 2201 / Battelle)</h2>
@@ -291,7 +300,12 @@ def build_html_report(
 
     rec_rows = ""
     for r in res.get("Recommendations", []):
-        rec_rows += f"<tr><td><b>{r['Priority']}</b></td><td>{r['Type']}</td><td>{r['Std']}</td><td>{r['Desc']}</td></tr>"
+        rec_rows += (
+            f"<tr><td><b>{escape(str(r.get('Priority', '')))}</b></td>"
+            f"<td>{escape(str(r.get('Type', '')))}</td>"
+            f"<td>{escape(str(r.get('Std', '')))}</td>"
+            f"<td>{escape(str(r.get('Desc', '')))}</td></tr>"
+        )
 
     rec_html = f"""
     <h2>4. ASME B31.8 Table 831.4.2-1 Karar Matrisi ve Fitting Önerileri</h2>

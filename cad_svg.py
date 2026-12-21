@@ -6,20 +6,10 @@ teknik kesit görseli gömmek. Geometri mm cinsinden üretilir; SVG y-eksenini
 çevirir.
 """
 
-import math
+from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 
 Point = Tuple[float, float]
-
-
-def _wall_faces(
-    x_outer_left: float, x_outer_right: float, x_inner_left: float, x_inner_right: float,
-    y_bottom: float, y_top: float,
-) -> Dict[str, List[Point]]:
-    return {
-        "outer_left": [(x_outer_left, y_bottom), (x_outer_left, y_top), (x_inner_left, y_top), (x_inner_left, y_bottom)],
-        "outer_right": [(x_outer_right, y_bottom), (x_outer_right, y_top), (x_inner_right, y_top), (x_inner_right, y_bottom)],
-    }
 
 
 def schematic_geometry(
@@ -180,7 +170,7 @@ def to_svg(geo: Dict[str, Any], max_width_px: int = 760) -> str:
     for t in geo.get("texts", []):
         parts.append(
             f'<text x="{px(t["x"]):.1f}" y="{py(t["y"]):.1f}" font-size="{t.get("size", 10)}" '
-            f'fill="{t.get("color", "#0F172A")}" font-family="Arial, sans-serif">{t.get("text", "")}</text>'
+            f'fill="{t.get("color", "#0F172A")}" font-family="Arial, sans-serif">{escape(str(t.get("text", "")))}</text>'
         )
     parts.append("</svg>")
     return "".join(parts)

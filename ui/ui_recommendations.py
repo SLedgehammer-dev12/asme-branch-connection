@@ -41,6 +41,8 @@ def _dm_inputs_stale(eng_kwargs, run_data, branch_data, current):
         return True
     if (branch_data or {}) != (eng_kwargs.get("branch_data") or {}):
         return True
+    if "lang" in (current or {}) and eng_kwargs.get("lang") and eng_kwargs.get("lang") != current.get("lang"):
+        return True
     return False
 
 
@@ -114,6 +116,7 @@ def render_step1_recommendations(
                     "seam_type": seam_type,
                     "is_sour_service": is_sour_service,
                     "d_hole_type": d_hole_type,
+                    "lang": get_language(),
                     "run_data": run_data,
                     "branch_data": branch_data,
                 }
@@ -194,12 +197,17 @@ def render_step2_recommendations(
         "seam_type": seam_type,
         "is_sour_service": is_sour_service,
         "d_hole_type": d_hole_type,
+        "lang": get_language(),
     }
 
     dm_res = st.session_state.get("dm_results")
     if not dm_res or _dm_inputs_stale(
         st.session_state.get("eng_kwargs"), run_data, branch_data, current_inputs
     ):
+        # Step 1 girdileri değiştiğinde Step 3 bayat sonuçları geçersizleştirilir
+        if st.session_state.get("eng_kwargs"):
+            st.session_state.analysis_results = None
+            st.session_state.analysis_eng_kwargs = None
         # dm_results yoksa veya teknik/geometri girdileri bayatsa karar matrisi yeniden hesaplanır
         temp_eng = PipelineExpertEngine(
             P_val=P_val,
@@ -213,6 +221,7 @@ def render_step2_recommendations(
             pad_props={"has_pad": False},
             design_temp=design_temp,
             fitting_smys=240.0,
+            d_hole_type=d_hole_type,
             mill_tol_percent=mill_tol_percent,
             thickness_basis=thickness_basis,
             branch_angle_deg=branch_angle_deg,
@@ -222,6 +231,7 @@ def render_step2_recommendations(
             lang=get_language(),
         )
         dm_res = temp_eng.evaluate_decision_matrix(run_data, branch_data)
+        st.session_state.dm_results = dm_res
 
     st.session_state.eng_kwargs = {
         "P_val": P_val,
@@ -244,6 +254,7 @@ def render_step2_recommendations(
         "hot_tap_d_pen_mm": hot_tap_d_pen_mm,
         "sleeve_pressure_containing": sleeve_pressure_containing,
         "d_hole_type": d_hole_type,
+        "lang": get_language(),
         "run_data": run_data,
         "branch_data": branch_data,
     }
@@ -348,7 +359,7 @@ def render_step2_recommendations(
         # C7: yöneten koşul bağlamı
         st.caption(t(
             "ux2.clause_governing",
-            "Bu klozlar, stres oranı %{stress:.0f} ve d/D %{d_ratio:.0f} ({op_type}) kombinasyonu için Table 831.4.2-1 tarafından atanır.",
+            "Bu klozlar, stres oranı {stress:.0%} ve d/D {d_ratio:.0%} ({op_type}) kombinasyonu için Table 831.4.2-1 tarafından atanır.",
             stress=dm_res["Stress_Ratio"], d_ratio=dm_res["d_ratio"], op_type=op_type,
         ))
 
@@ -463,7 +474,7 @@ def render_step2_recommendations(
     # C8: önerilerin "neden"i + öncelik lejantı
     st.info(t(
         "ux2.why_recommendations",
-        "Neden bu öneriler? Stres %{stress:.0f} ({stress_cat}), d/D %{d_ratio:.0f} ({d_cat}), işlem tipi = {op_type} → Table 831.4.2-1 bölgesi.",
+        "Neden bu öneriler? Stres {stress:.0%} ({stress_cat}), d/D {d_ratio:.0%} ({d_cat}), işlem tipi = {op_type} → Table 831.4.2-1 bölgesi.",
         stress=dm_res["Stress_Ratio"], d_ratio=dm_res["d_ratio"],
         stress_cat=s_cat, d_cat=d_cat, op_type=op_type,
     ))

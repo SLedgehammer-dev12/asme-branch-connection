@@ -4,9 +4,19 @@ UI Yardımcı Fonksiyonları - ASME B31.8 Pipeline Designer V3.1
 
 import math
 import os
+import sys
 import streamlit as st
 
+import engine
 from i18n import t, get_language
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def asset_path(rel_path: str) -> str:
+    """Resolve asset file path across normal runs and PyInstaller frozen bundles."""
+    base = sys._MEIPASS if getattr(sys, "frozen", False) else _REPO_ROOT
+    return os.path.join(base, rel_path)
 
 # English translations for engine recommendation descriptions/assumptions.
 # Keyed by the exact Turkish `Desc` emitted by DECISION_MATRIX_RULES; a test
@@ -141,11 +151,11 @@ def fitting_asset_path(fitting_name: str):
         return None
     asset = FITTING_ASSET_MAP.get(fitting_name)
     if asset:
-        return asset
+        return asset_path(asset)
     up = fitting_name.upper()
     for token, path in _FITTING_ASSET_SUBSTR:
         if token in up:
-            return path
+            return asset_path(path)
     return None
 
 
@@ -171,18 +181,52 @@ def validate_saved_inputs(data):
     errors = []
     sanitized = dict(data)
 
+    numeric_ranges = {
+        "F": (0.0, 1.0, False, True),
+        "E": (0.0, 1.0, False, True),
+        "T_factor": (0.0, 1.0, False, True),
+        "CA_mm": (0.0, None, True, False),
+        "mill_tol_percent": (0.0, 25.0, True, True),
+        "branch_angle_deg": (30.0, 90.0, True, True),
+        "hot_tap_flow_ms": (0.0, None, True, False),
+        "hot_tap_d_pen_mm": (0.0, 8.0, True, True),
+    }
     numeric_fields = [
         "design_temp", "P_val", "F", "E", "T_factor", "CA_mm",
         "mill_tol_percent", "branch_angle_deg", "hot_tap_flow_ms", "hot_tap_d_pen_mm",
     ]
     for field in numeric_fields:
         if field in sanitized:
+            raw = sanitized[field]
             try:
-                if not math.isfinite(float(sanitized[field])):
+                if isinstance(raw, bool):
+                    raise ValueError
+                fval = float(raw)
+                if not math.isfinite(fval):
                     raise ValueError
             except (TypeError, ValueError):
                 errors.append(f"'{field}' alanı geçersiz sayısal değer; varsayılan kullanılacak.")
                 sanitized.pop(field, None)
+                continue
+            if field in numeric_ranges:
+                lo, hi, lo_inc, hi_inc = numeric_ranges[field]
+                ok_lo = (fval >= lo) if lo_inc else (fval > lo)
+                ok_hi = True if hi is None else ((fval <= hi) if hi_inc else (fval < hi))
+                if not (ok_lo and ok_hi):
+                    errors.append(f"'{field}' alanı izin verilen aralık dışında; varsayılan kullanılacak.")
+                    sanitized.pop(field, None)
+
+    enum_allowlists = {
+        "op_type": ("New Construction", "Hot Tap"),
+        "thickness_basis": ("nominal", "minimum"),
+        "hot_tap_fluid": ("gas", "liquid"),
+        "location_class": tuple(engine.LOCATION_CLASSES.keys()),
+        "facility_type": tuple(engine.FACILITY_TYPES.keys()),
+    }
+    for field, allowed in enum_allowlists.items():
+        if field in sanitized and sanitized[field] not in allowed:
+            errors.append(f"'{field}' alanı geçersiz seçim; varsayılan kullanılacak.")
+            sanitized.pop(field, None)
 
     for key in ("run_data", "branch_data"):
         if key in sanitized:
@@ -332,36 +376,34 @@ def render_recommendation_card(rec, index):
         "Alternative": t("card.priority_alternative", "🔵 Alternatif"),
     }.get(priority, priority)
 
-    st.markdown('<div class="rec-card">', unsafe_allow_html=True)
-    col_img, col_text = st.columns([1, 3])
+    with st.container(border=True):
+        col_img, col_text = st.columns([1, 3])
 
-    with col_img:
-        img_path = rec.get("Img", "") or fitting_asset_path(rec.get("Type", ""))
-        if img_path and os.path.exists(img_path):
-            st.image(img_path, width="stretch")
-            st.caption(t("ux15.rec_repr", "Teknik temsil (öneri): {name}", name=rec['Type']))
+        with col_img:
+            img_path = rec.get("Img", "") or fitting_asset_path(rec.get("Type", ""))
+            if img_path and os.path.exists(img_path):
+                st.image(img_path, width="stretch")
+                st.caption(t("ux15.rec_repr", "Teknik temsil (öneri): {name}", name=rec['Type']))
 
-    with col_text:
-        badge_html = f'<span style="font-size:0.8rem;opacity:0.8">{priority_badge}</span>'
-        st.markdown(f"#### {index}. {rec['Type']}  {badge_html}", unsafe_allow_html=True)
-        st.caption(t("ux2.dim_caption", "Önerilen boyut: {dims}", dims=rec.get("Dims", "-")))
-        st.markdown(t("card.standard", "**Standart:** `{std}`", std=rec['Std']))
-        st.info(rec['Desc'])
-        render_trace_block(
-            rec.get("ClauseTrace", []),
-            rec.get("Assumptions", []),
-            title=t("card.trace_title", "📜 Clause Trace / Notlar"),
-        )
+        with col_text:
+            badge_html = f'<span style="font-size:0.8rem;opacity:0.8">{priority_badge}</span>'
+            st.markdown(f"#### {index}. {rec['Type']}  {badge_html}", unsafe_allow_html=True)
+            st.caption(t("ux2.dim_caption", "Önerilen boyut: {dims}", dims=rec.get("Dims", "-")))
+            st.markdown(t("card.standard", "**Standart:** `{std}`", std=rec['Std']))
+            st.info(rec['Desc'])
+            render_trace_block(
+                rec.get("ClauseTrace", []),
+                rec.get("Assumptions", []),
+                title=t("card.trace_title", "📜 Clause Trace / Notlar"),
+            )
 
-        if "DetailedData" in rec:
-            with st.expander(t("card.details", "🔧 Detaylı teknik özellikler")):
-                d_data = rec["DetailedData"]
-                dims = d_data.get("Dimensions", {})
-                if dims:
-                    st.markdown(t("card.dimensions", "**Boyutlar**"))
-                    st.table(dims)
+            if "DetailedData" in rec:
+                with st.expander(t("card.details", "🔧 Detaylı teknik özellikler")):
+                    d_data = rec["DetailedData"]
+                    dims = d_data.get("Dimensions", {})
+                    if dims:
+                        st.markdown(t("card.dimensions", "**Boyutlar**"))
+                        st.table(dims)
 
-                render_material_comparisons(d_data.get("Comparison", []))
-                render_material_props(d_data.get("MaterialProps", {}))
-
-    st.markdown("</div>", unsafe_allow_html=True)
+                    render_material_comparisons(d_data.get("Comparison", []))
+                    render_material_props(d_data.get("MaterialProps", {}))

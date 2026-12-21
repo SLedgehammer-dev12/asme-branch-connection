@@ -2,7 +2,7 @@
 FITTING_FORM_SPEC — Aşama 2 dinamik form kontrat testleri.
 """
 
-from ui.ui_analysis import FITTING_FORM_SPEC, _render_fitting_form
+from ui.ui_analysis import FITTING_FORM_SPEC, _render_fitting_form, get_fitting_form_spec
 
 
 EXPECTED_KEYS = {"weld", "pad", "sleeve_radio"}
@@ -46,9 +46,7 @@ def test_spec_weld_and_pad_visibility():
 
 def test_spec_unknown_fitting_fallback_keys():
     # Spec'te olmayan isim için fallback: single weld, no pad, no radio
-    # (_render_fitting_form içinde FITTING_FORM_SPEC.get ile)
-    fallback = FITTING_FORM_SPEC.get("BILINMEYAN", {"weld": "single", "pad": False, "sleeve_radio": False})
-    assert fallback == {"weld": "single", "pad": False, "sleeve_radio": False}
+    assert get_fitting_form_spec("BILINMEYAN") == {"weld": "single", "pad": False, "sleeve_radio": False}
 
 
 def test_render_form_is_callable_and_uses_spec():

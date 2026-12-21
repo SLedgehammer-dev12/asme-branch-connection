@@ -10,6 +10,7 @@ taraf bu durumda kullanıcıya bilgi verir. PyInstaller build'ini kırmaz.
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+import logging
 import os
 
 try:  # pragma: no cover - bağımlılık yoksa düşüş
@@ -251,8 +252,8 @@ def build_pdf_report(
         try:
             story.append(Image(meta.logo_path, width=40 * mm, height=20 * mm, hAlign="CENTER"))
             story.append(Spacer(1, 6 * mm))
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).warning("PDF logo embedding failed: %s", exc)
     story.append(Paragraph("MÜHENDİSLİK HESAP FÖYÜ", title_style))
     story.append(Paragraph("ASME B31.8 Branşman Bağlantı ve Alan Telafisi Tasarımı", sub_style))
     story.append(Spacer(1, 8 * mm))
@@ -421,8 +422,8 @@ def build_pdf_report(
             story.append(Spacer(1, 6 * mm))
             story.append(Paragraph("Teknik Kesit Şeması (2D)", heading))
             story.append(_schematic_drawing(geo, width_mm=165.0))
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).warning("PDF schematic drawing failed: %s", exc)
 
     # Onay imza bloğu
     story.append(Spacer(1, 12 * mm))

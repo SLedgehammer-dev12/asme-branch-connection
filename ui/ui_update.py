@@ -19,12 +19,20 @@ _RESULT_KEY = "update_check_result"
 _ENABLED_KEY = "update_check_enabled"
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_update_check(current_version: str) -> dict:
+    return update_checker.check_for_update(current_version, use_cache=True)
+
+
 def _run_check(force: bool) -> None:
     if force:
         update_checker.clear_cache()
-    st.session_state[_RESULT_KEY] = update_checker.check_for_update(
-        __version__, use_cache=not force
-    )
+        _cached_update_check.clear()
+        st.session_state[_RESULT_KEY] = update_checker.check_for_update(
+            __version__, use_cache=False
+        )
+    else:
+        st.session_state[_RESULT_KEY] = _cached_update_check(__version__)
 
 
 def render_update_section() -> None:

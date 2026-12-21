@@ -122,3 +122,65 @@ def test_saved_inputs_restore_then_full_flow():
     assert not at.exception
     subheaders = [s.value or "" for s in at.subheader]
     assert any("Alan Telafisi" in s for s in subheaders), subheaders
+
+
+def test_e2e_step2_pad_inputs_propagate_to_step3():
+    """Step 2 pad/weld/SMYS inputs must flow into Step 3 analysis_eng_kwargs."""
+    at = _run()
+    assert _click_label(at, ("Adım 1", "STEP 1"))
+    fitting = next(
+        s for s in at.selectbox
+        if "bağlantı tipini" in (s.label or "") or "connection type" in (s.label or "")
+    )
+    fitting.select("REINFORCING PAD").run()
+    assert _click_label(at, ("Adım 2", "STEP 2"))
+    assert not at.exception
+    akw = at.session_state["analysis_eng_kwargs"]
+    assert akw is not None
+    assert akw["pad_props"]["has_pad"] is True
+    assert akw["pad_props"]["T_pad"] > 0
+    assert akw["weld_legs"]["inner"] > 0
+
+
+def test_e2e_imperial_mode_preserves_pressure_and_converts_area():
+    """Switching to Imperial uses unit-scoped pressure widget and converts area to in²."""
+    at = _run()
+    unit_radio = next(r for r in at.radio if r.key == "unit_system")
+    unit_radio.set_value("imperial").run()
+    assert not at.exception
+    p_imp = at.number_input(key="tech_p_val_imperial")
+    assert p_imp.value == 1015.0
+    _advance_to_results(at)
+    assert not at.exception
+    all_md = "\n".join(m.value or "" for m in at.markdown)
+    assert "in²" in all_md
+
+
+def test_e2e_hot_tap_full_flow():
+    """Full Hot Tap flow (Step 1 -> Step 2 SPLIT TEE -> Step 3 results)."""
+    at = _run()
+    op_radio = next(r for r in at.radio if r.key == "tech_op_type")
+    op_radio.set_value("Hot Tap").run()
+    assert _click_label(at, ("Adım 1", "STEP 1"))
+    fitting = next(
+        s for s in at.selectbox
+        if "bağlantı tipini" in (s.label or "") or "connection type" in (s.label or "")
+    )
+    fitting.select("SPLIT TEE").run()
+    assert _click_label(at, ("Adım 2", "STEP 2"))
+    assert not at.exception
+    ar = at.session_state["analysis_results"]
+    assert ar is not None
+    assert ar.get("hot_tap") is not None
+    assert ar.get("split_tee") is not None
+
+
+def test_e2e_step1_change_invalidates_stale_step3_results():
+    """Changing Step 1 pressure after Step 3 clears stale analysis_results."""
+    at = _run()
+    _advance_to_results(at)
+    assert at.session_state["analysis_results"] is not None
+    at.number_input(key="tech_p_val").set_value(85.0).run()
+    assert not at.exception
+    assert at.session_state["analysis_results"] is None
+
