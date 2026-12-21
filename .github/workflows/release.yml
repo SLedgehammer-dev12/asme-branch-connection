@@ -307,9 +307,11 @@ jobs:
 
           ### ✨ V3.8.1 Yenilikleri:
           * **Motor & Standart Düzeltmeleri:** Kesirli NPS (`2 1/2`, `3 1/2`), açılı Split Tee `d_opening`, Hot Tap `E_h` & `P_safe`, NACE sertlik kontrolü, `overall_pass` birleşik güvenlik kapısı, RMS hidrotest & akış uyarıları.
+          * **2D/3D Hesap HUD'u & Gerçekçi 3D CAD:** Seçili fitting tipine özel gömülü 2D SVG ve yüzen 3D hesap özeti; Blinn-Phong yüzey aydınlatması, boru ucu kaynak ağzı pahı, ASME B16.5 flanş + cıvata, 3D hacimsel kaynak yakaları, patlatılmış görünüm, açılı (`β`) geometri düzeltmeleri ve çakışmasız 3D etiket yerleşimi.
+          * **Ayarlardan Seçilebilir Arayüz Modları:** Sidebar `Görünüm` altından seçilebilen **Klasik**, **Kılavuzlu Sihirbaz**, **Canlı CAD Stüdyosu** ve **Saha / Tablet Modu** (`ui.ui_modes`).
           * **UI & Birim Düzeltmeleri:** Step 3 `analysis_eng_kwargs` veri akışı, Imperial birim ölçekleme, raporlama ve görsel düzeltmeleri.
-          * **Güvenlik, Paketleme & Temizlik:** Atomik logbook I/O, güncelleme denetleyicisi ve PyInstaller paketleme sertleştirmesi, ölü kod/asset temizliği, gereksiz bağımlılıkların kaldırılması.
-          * **Kapsam:** 691 otomatik test.
+          * **Güvenlik, Paketleme & Temizlik:** Atomik logbook I/O, güncelleme denetleyicisi ve PyInstaller paketleme sertleştirmesi, Python 3.11 CI uyumluluk düzeltmesi, ölü kod/asset temizliği ve gereksiz bağımlılıkların kaldırılması.
+          * **Kapsam:** 700 otomatik test.
 
           ### ✨ V3.8.0 Yenilikleri:
           * **Mimari — Raporlama Katmanı:** `generate_html_report` motordan çıkarıldı; HTML ve PDF üreticileri bağımsız **`reporting/`** paketinde (`reporting/html.py`, `reporting/pdf.py`). `engine` artık yalnızca ince bir sarmalayıcı içerir; geriye uyumluluk korunur.
