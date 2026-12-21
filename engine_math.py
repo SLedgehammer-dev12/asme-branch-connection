@@ -684,7 +684,7 @@ def evaluate_complete_encirclement_reinforcement(
     zone_length = 2.0 * d
     # Fiziksel açıklık: branşman OD'si verilmişse d'den büyük olanı kullan (muhafazakâr)
     opening = max(d, max(0.0, opening_od_mm or 0.0))
-    member_eff_len = max(0.0, min(L_s, zone_length) - opening) if L_s > 0.0 else max(0.0, zone_length - opening)
+    member_eff_len = max(0.0, min(L_s, zone_length) - opening) if L_s > 0.0 else 0.0
     A4 = t_s * member_eff_len * max(0.0, f_sleeve)
 
     A3 = max(0.0, weld_area_mm2 or 0.0)
@@ -723,6 +723,7 @@ def evaluate_pressurized_hot_tap_sleeve(
     end_face_mm: Optional[float] = None,
     chamfer_deg: float = 45.0,
     lang: str = "tr",
+    sleeve_wt_mm: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     ASME B31.8-2025 Para 831.4.2(j) + Mandatory Appendix I, Fig. I-1.1-4.
@@ -752,11 +753,21 @@ def evaluate_pressurized_hot_tap_sleeve(
     throat_min = 0.7 * t
     throat_max = 1.0 * t
 
+    hoop_ok = True if sleeve_wt_mm is None else (max(0.0, float(sleeve_wt_mm)) >= t_hoop - 1e-9)
     face_ok = True if end_face_mm is None else (max(0.0, end_face_mm) <= end_face_limit + 1e-9)
     chamfer_ok = chamfer_deg >= 45.0 - 1e-9
-    passed = (S_allow > 0.0) and face_ok and chamfer_ok
+    passed = (S_allow > 0.0) and hoop_ok and face_ok and chamfer_ok
 
-    if not face_ok:
+    if not hoop_ok:
+        sw = max(0.0, float(sleeve_wt_mm or 0.0))
+        msg = _vmsg(
+            lang,
+            f"Manşon et kalınlığı ({sw:.2f} mm), gereken hoop kalınlığından "
+            f"({t_hoop:.2f} mm) küçük; 831.4.2(j) sağlanmıyor.",
+            f"Sleeve wall thickness ({sw:.2f} mm) is below required hoop thickness "
+            f"({t_hoop:.2f} mm); 831.4.2(j) is not satisfied.",
+        )
+    elif not face_ok:
         msg = _vmsg(
             lang,
             f"Uç yüz kalınlığı ({end_face_mm:.2f} mm), 1.4 × hoop kalınlığı sınırını "
@@ -795,6 +806,7 @@ def evaluate_pressurized_hot_tap_sleeve(
         "gap_mm": gap,
         "sleeve_od_mm": D_s,
         "E_factor": E,
+        "hoop_ok": hoop_ok,
         "face_ok": face_ok,
         "chamfer_ok": chamfer_ok,
         "pass": passed,

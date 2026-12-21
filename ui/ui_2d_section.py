@@ -144,6 +144,9 @@ def _render_calc_hud(
     elif overall_pass is False or (overall_pass is None and need_reinf):
         badge_text = "YETERSİZ / KONTROL"
         badge_bg, badge_fg, border_col = "#FEE2E2", "#B91C1C", "#FCA5A5"
+    elif ar.get("branch_angle_warning") == "INDIVIDUAL_STUDY_REQUIRED":
+        badge_text = "KOŞULLU (β<85°)"
+        badge_bg, badge_fg, border_col = "#FEF3C7", "#B45309", "#FCD34D"
     else:
         badge_text = "UYGUN / PASS"
         badge_bg, badge_fg, border_col = "#DCFCE7", "#15803D", "#86EFAC"
@@ -243,12 +246,24 @@ def _render_calc_hud(
     # Satır 3: Hot Tap P_safe / t_eff / d_pen (varsa)
     if ht:
         ht_pass = ht.get("pass")
-        ht_col = "#15803D" if ht_pass is not False else "#DC2626"
-        ht_stat = "PASS" if ht_pass is not False else "FAIL"
+        if ht_pass is True:
+            ht_col, ht_stat = "#15803D", "PASS"
+        elif ht_pass is False:
+            ht_col, ht_stat = "#DC2626", "FAIL"
+        else:
+            ht_col, ht_stat = "#64748B", "N/A"
+        t_eff_val = ht.get("t_effective_mm") if ht.get("t_effective_mm") is not None else ht.get("t_eff_mm")
+        d_pen_val = ht.get("d_penetration_mm") if ht.get("d_penetration_mm") is not None else ht.get("d_pen_mm")
+        if ht.get("derating_pct") is not None:
+            derat_val = ht.get("derating_pct")
+        elif ht.get("derating_ratio") is not None:
+            derat_val = float(ht.get("derating_ratio")) * 100.0
+        else:
+            derat_val = None
         row3 = (
             f"API RP 2201 Hot Tap [{ht_stat}]: P_safe={_n(ht.get('P_safe_MPa'), 2)} MPa | "
-            f"t_eff={_n(ht.get('t_eff_mm'), 2)} mm | d_pen={_n(ht.get('d_pen_mm'), 1)} mm | "
-            f"Derating=%{_n(ht.get('derating_pct'), 1)}"
+            f"t_eff={_n(t_eff_val, 2)} mm | d_pen={_n(d_pen_val, 1)} mm | "
+            f"P_safe/P_op=%{_n(derat_val, 1)}"
         )
         parts.append(
             f'<text x="{hud_x + 12:.1f}" y="{hud_y + 92:.1f}" font-size="10" font-weight="700" '
@@ -381,7 +396,8 @@ def build_section_svg(
     ht_info = ar.get("hot_tap") if isinstance(ar.get("hot_tap"), dict) else None
     is_ht = bool(ht_info) or ("hot tap" in str(ar.get("op_type", "")).lower())
     if is_ht and ht_info:
-        d_pen = float(ht_info.get("d_pen_mm", 0.0) or 0.0)
+        d_pen_raw = ht_info.get("d_penetration_mm") if ht_info.get("d_penetration_mm") is not None else ht_info.get("d_pen_mm", 0.0)
+        d_pen = float(d_pen_raw or 0.0)
         if d_pen > 0:
             pen_vis = min(d_pen, wt_h * 0.85)
             fig.poly(
@@ -557,8 +573,9 @@ def build_section_svg(
             f"OD_b = {_n(branch_od, 1)} mm", "#64748B", anchor="middle", dy=-6.0)
 
     if has_pad and t_pad > 0:
+        t_lbl = "T_s" if (is_sleeve or is_saddle) else "T_p"
         fig.dim((half_pad, y_top_h), (half_pad, y_top_h + t_pad), (gap * 0.7, 0.0),
-                f"T_p = {_n(t_pad, 1)} mm", _C_A4_STROKE, anchor="start", dx=7.0)
+                f"{t_lbl} = {_n(t_pad, 1)} mm", _C_A4_STROKE, anchor="start", dx=7.0)
 
     # Açı yayı (β) — açık yay: doğrudan ana hat üst yüzeyi ile branşman dış kenarı arasında
     # (kapalı çokgen veya ek referans düz çizgisi kullanılmaz)

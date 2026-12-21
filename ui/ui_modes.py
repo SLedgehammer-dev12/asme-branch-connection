@@ -35,6 +35,7 @@ from units import UnitSystem
 _PREVIEW_FITTINGS = [
     "REINFORCING PAD",
     "WELDOLET / SOCKOLET / OLET",
+    "SOCKOLET (Socket-Weld, ≤ NPS 2)",
     "WELDING TEE (Factory)",
     "SPLIT TEE",
     "FULL ENCIRCLEMENT SLEEVE",

@@ -160,12 +160,20 @@ def build_geometry_payload(run, branch, ar, fitting_type, pad_props, weld_legs,
 
     calc_hot_tap = None
     if ht_raw:
+        t_eff_raw = ht_raw.get("t_effective_mm") if ht_raw.get("t_effective_mm") is not None else ht_raw.get("t_eff_mm")
+        d_pen_raw = ht_raw.get("d_penetration_mm") if ht_raw.get("d_penetration_mm") is not None else ht_raw.get("d_pen_mm")
+        if ht_raw.get("derating_pct") is not None:
+            derat_raw = ht_raw.get("derating_pct")
+        elif ht_raw.get("derating_ratio") is not None:
+            derat_raw = _f(ht_raw.get("derating_ratio"), 0.0) * 100.0
+        else:
+            derat_raw = 0.0
         calc_hot_tap = {
             "P_safe_MPa": _f(ht_raw.get("P_safe_MPa"), 0.0),
-            "t_eff_mm": _f(ht_raw.get("t_eff_mm"), 0.0),
-            "d_pen_mm": _f(ht_raw.get("d_pen_mm"), 0.0),
+            "t_eff_mm": _f(t_eff_raw, 0.0),
+            "d_pen_mm": _f(d_pen_raw, 0.0),
             "pass": ht_raw.get("pass"),
-            "derating_pct": _f(ht_raw.get("derating_pct"), 0.0),
+            "derating_pct": _f(derat_raw, 0.0),
         }
 
     calc_split = None
@@ -224,6 +232,7 @@ def build_geometry_payload(run, branch, ar, fitting_type, pad_props, weld_legs,
         },
         "calc": {
             "overall_pass": ar.get("overall_pass"),
+            "branch_angle_warning": ar.get("branch_angle_warning"),
             "need_reinf": bool(ar.get("Need_Reinf", False)),
             "missing_area": _f(ar.get("Missing"), 0.0),
             "stress_ratio": _f(ar.get("Stress_Ratio"), 0.0),
@@ -845,8 +854,9 @@ function addWeldRings(){
     pushLitQuad(p0.toeH, p1.toeH, p1.toeB, p0.toeB, MAT_WELD, 0.58, 28, 'rgba(180,83,9,0.55)', 0.45, 0.06, 0.96);
   }
 
-  // Outer pad fillet (if pad present)
-  if (F.has_pad && F.t_pad > 0){
+  // Outer pad fillet (if pad present — sleeves/saddles render their own welds)
+  const isSleeveOrSaddle = (F.kind === 'sleeve' || F.kind === 'split_tee' || F.kind === 'saddle');
+  if (!isSleeveOrSaddle && F.has_pad && F.t_pad > 0){
     const rxOuter = Math.max(F.r_pad, Rb / safeSinB + 18);
     const rzOuter = Math.max(F.r_pad, Rb + 18);
     const oPts = [];
@@ -950,7 +960,7 @@ function addSection(){
     }
   }
   if (P.areas.A3 > 0){
-    const dySurf = (F.has_pad && F.t_pad > 0) ? F.t_pad : 0;
+    const dySurf = (F.kind === 'sleeve' || F.kind === 'split_tee' || F.kind === 'saddle') ? (F.t_sleeve || F.t_pad || 0) : ((F.has_pad && F.t_pad > 0) ? F.t_pad : 0);
     for (const s of [-1, 1]){
       const sRoot = (s * Rb * cosB + dySurf) / safeSinB;
       const pRoot = wallPoint(sRoot, s, Rb);
@@ -959,13 +969,14 @@ function addSection(){
       poly([pRoot, pToeH, pToeB], 'rgba(234,88,12,0.88)', '#c2410c', 1.2, false);
     }
   }
-  if (P.areas.A4 > 0 && F.t_pad > 0){
+  const tSectionA4 = (F.kind === 'sleeve' || F.kind === 'split_tee' || F.kind === 'saddle') ? (F.t_sleeve || F.t_pad || 0) : F.t_pad;
+  if (P.areas.A4 > 0 && tSectionA4 > 0){
     const offY = expPadOff();
     const w = (F.kind === 'sleeve' || F.kind === 'split_tee' || F.kind === 'saddle') ? F.l_sleeve/2 : Math.max(F.r_pad, Rb / safeSinB + 18);
-    rect(-w, -rHole, R+offY, R + offY + F.t_pad, 'rgba(126,34,206,0.72)', '#7e22ce', true);
-    rect(rHole, w, R+offY, R + offY + F.t_pad, 'rgba(126,34,206,0.72)', '#7e22ce', true);
+    rect(-w, -rHole, R+offY, R + offY + tSectionA4, 'rgba(126,34,206,0.72)', '#7e22ce', true);
+    rect(rHole, w, R+offY, R + offY + tSectionA4, 'rgba(126,34,206,0.72)', '#7e22ce', true);
     if (F.kind === 'sleeve' || F.kind === 'split_tee'){
-      rect(-w, w, -R - F.t_pad, -R, 'rgba(126,34,206,0.72)', '#7e22ce', true);
+      rect(-w, w, -R - tSectionA4, -R, 'rgba(126,34,206,0.72)', '#7e22ce', true);
     }
   }
 }
@@ -1002,6 +1013,8 @@ function updateCalcHud(){
     pillCls = 'exempt'; pillTxt = 'MUAF / STANDART';
   } else if (opPass === false || ((opPass === null || opPass === undefined) && C.need_reinf)){
     pillCls = 'fail'; pillTxt = 'YETERSİZ';
+  } else if (C.branch_angle_warning === 'INDIVIDUAL_STUDY_REQUIRED'){
+    pillCls = 'exempt'; pillTxt = 'KOŞULLU (β<85°)';
   }
 
   let html = '<div class="hud-top"><b>' + escapeHtml(P.fitting_type) + '</b>' +
@@ -1033,10 +1046,11 @@ function updateCalcHud(){
   }
 
   if (C.hot_tap){
-    const htOk = C.hot_tap.pass !== false;
-    html += '<div class="ht-box ' + (htOk ? 'ht-ok' : 'ht-fail') + '">' +
+    const htPass = C.hot_tap.pass === true ? 'PASS' : (C.hot_tap.pass === false ? 'FAIL' : 'N/A');
+    const htCls = C.hot_tap.pass === true ? 'ht-ok' : (C.hot_tap.pass === false ? 'ht-fail' : '');
+    html += '<div class="ht-box ' + htCls + '">' +
             'Hot Tap P_safe=' + fmt(C.hot_tap.P_safe_MPa, 2) + ' MPa · t_eff=' + fmt(C.hot_tap.t_eff_mm, 2) +
-            ' mm · d_pen=' + fmt(C.hot_tap.d_pen_mm, 1) + ' mm (' + (htOk ? 'PASS' : 'FAIL') + ')</div>';
+            ' mm · d_pen=' + fmt(C.hot_tap.d_pen_mm, 1) + ' mm (' + htPass + ')</div>';
   }
   el.innerHTML = html;
 }

@@ -217,3 +217,29 @@ class TestValidInputRoundTrip:
         assert "T_factor" not in sanitized
         assert len(errors) == 3
 
+
+class TestFittingAssets:
+    def test_fitting_asset_map_and_dm_recommendations_resolve_to_existing_pngs(self):
+        import os
+        from ui.ui_utils import FITTING_ASSET_MAP, fitting_asset_path
+        from engine import PipelineExpertEngine
+
+        for name in FITTING_ASSET_MAP:
+            path = fitting_asset_path(name)
+            assert path and path.endswith(".png"), f"{name} -> {path}"
+            assert os.path.exists(path) and os.path.getsize(path) > 1000
+
+        eng = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=413.7,
+        )
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.9, "WT_mm": 9.5, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        dm = eng.evaluate_decision_matrix(run, branch)
+        assert dm["Recommendations"]
+        for rec in dm["Recommendations"]:
+            img_path = rec.get("Img") or fitting_asset_path(rec.get("Type", ""))
+            assert img_path and img_path.endswith(".png")
+            assert os.path.exists(img_path) and os.path.getsize(img_path) > 1000
+

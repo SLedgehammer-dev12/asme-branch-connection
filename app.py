@@ -298,18 +298,19 @@ def _render_sidebar(
                         if entry.get("analysis_result"):
                             st.write(f"**{t('ux4.log_recs', 'Öneriler')}:** {len(entry['analysis_result'].get('Recommendations', []))}")
                         if st.button(t("ux4.log_load", "Bu çalışmanın girdilerini forma yükle"), key=f"load_entry_{entry['timestamp']}", help=t("ux4.log_load_help", "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.")):
-                            raw_entry_inputs = {
-                                "design_temp": entry.get("design_temp"),
-                                "op_type": entry.get("analysis_result", {}).get("op_type", op_type),
-                                "P_val": entry.get("pressure"),
-                                "P_unit": entry.get("pressure_unit", P_unit),
-                                "F": entry.get("design_factors", {}).get("F", F),
-                                "E": entry.get("design_factors", {}).get("E", E),
-                                "T_factor": entry.get("design_factors", {}).get("T", T_factor),
-                                "CA_mm": entry.get("corrosion_allowance", CA_mm),
-                                "run_data": entry.get("run_fitting_data"),
-                                "branch_data": entry.get("branch_fitting_data"),
-                            }
+                            from ui.ui_utils import build_logbook_restore_inputs
+
+                            raw_entry_inputs = build_logbook_restore_inputs(
+                                entry,
+                                defaults={
+                                    "op_type": op_type,
+                                    "P_unit": P_unit,
+                                    "F": F,
+                                    "E": E,
+                                    "T_factor": T_factor,
+                                    "CA_mm": CA_mm,
+                                },
+                            )
                             sanitized_entry, _ = validate_saved_inputs(raw_entry_inputs)
                             st.session_state.saved_inputs = sanitized_entry
                             st.session_state.step = 1
@@ -322,6 +323,8 @@ def _render_sidebar(
             if st.button("Kaydet", key="save_to_logbook", width="stretch"):
                 if sb_run_data and sb_branch_data and st.session_state.dm_results:
                     try:
+                        dm_snapshot = dict(st.session_state.dm_results)
+                        dm_snapshot.setdefault("op_type", op_type)
                         st.session_state.logbook.add_run(
                             design_temp=design_temp,
                             pressure=P_val,
@@ -330,7 +333,7 @@ def _render_sidebar(
                             corrosion_allowance=CA_mm,
                             run_fitting_data=sb_run_data,
                             branch_fitting_data=sb_branch_data,
-                            analysis_result=st.session_state.dm_results,
+                            analysis_result=dm_snapshot,
                             status=st.session_state.dm_results.get("status", "OK"),
                         )
                         st.success("Kaydedildi!")

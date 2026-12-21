@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version tag (e.g. v3.8.1)"
+        description: "Release version tag (e.g. v3.8.2)"
         required: true
-        default: "v3.8.1"
+        default: "v3.8.2"
 
 permissions:
   contents: read
@@ -71,7 +71,7 @@ jobs:
         run: |
           $ver = $env:REF_NAME
           if (-not $ver -or -not ($ver -like 'v*')) { $ver = $env:INPUT_VERSION }
-          if (-not $ver) { $ver = 'v3.8.1' }
+          if (-not $ver) { $ver = 'v3.8.2' }
           if ($ver -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$') {
             throw "Invalid release tag: $ver"
           }
@@ -136,7 +136,7 @@ jobs:
             VER="$INPUT_VERSION"
           fi
           if [[ -z "$VER" ]]; then
-            VER="v3.8.1"
+            VER="v3.8.2"
           fi
           if [[ ! "$VER" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $VER" >&2
@@ -250,7 +250,7 @@ jobs:
             TAG="$INPUT_VERSION"
           fi
           if [[ -z "$TAG" ]]; then
-            TAG="v3.8.1"
+            TAG="v3.8.2"
           fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $TAG" >&2
@@ -278,7 +278,7 @@ jobs:
             TAG="$INPUT_VERSION"
           fi
           if [[ -z "$TAG" ]]; then
-            TAG="v3.8.1"
+            TAG="v3.8.2"
           fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $TAG" >&2
@@ -304,6 +304,12 @@ jobs:
 
           ### 📦 Dosya Adlandırma:
           Tüm paketler sürüm numarasını içerir: `ASME_Branch_Connection_<tag>_<platform>.<uzanti>`
+
+          ### ✨ V3.8.2 Yenilikleri:
+          * **Split Tee & Full Encirclement Sleeve Düzeltmeleri:** Sıfır manşon boyunda `A4 = 0`, açılı (`β < 90°`) manşonda projekte `opening_od_mm`, takviye zonu dışındaki dış kaynakların `A3`'e dahil edilmemesi, Hot Tap uç kaynak/uç pah (`1.4 × t_hoop`, `≈45°`) kontrolleri ve `evaluate_pressurized_hot_tap_sleeve` fonksiyon seviyesinde ince manşon reddi.
+          * **Raporlama, UI & 2D/3D Senkronizasyonu:** `45° ≤ β < 85°` için koşullu uygunluk (`KOŞULLU UYGUN`), tam TR/EN `i18n` kapsamı, 2D/3D HUD'da Hot Tap motor anahtar eşlemesi + 3 durumlu `PASS`/`FAIL`/`N/A`, Logbook geri yükleme (`branch_angle_deg`, `mill_tol_percent`, `thickness_basis`, `op_type`) ve PDF/HTML `overall_pass` tutarlılığı.
+          * **Gerçekçi CAD Fitting Görselleri & Sockolet Desteği:** 8 fitting tipi (`Split Tee`, `Full Sleeve`, `Repad`, `Factory Tee`, `Weldolet`, `Sockolet`, `Saddle`, `Fabricated Branch`) için gerçekçi 3/4 izometrik PNG görselleri + küçük çapta (`≤ NPS 2`) otomatik Sockolet önerisi ve Adım 2 seçimi.
+          * **Kapsam:** 713 otomatik test.
 
           ### ✨ V3.8.1 Yenilikleri:
           * **Motor & Standart Düzeltmeleri:** Kesirli NPS (`2 1/2`, `3 1/2`), açılı Split Tee `d_opening`, Hot Tap `E_h` & `P_safe`, NACE sertlik kontrolü, `overall_pass` birleşik güvenlik kapısı, RMS hidrotest & akış uyarıları.

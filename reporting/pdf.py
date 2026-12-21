@@ -136,6 +136,7 @@ class ReportMeta:
 # Kapak/onay için kullanılan görüntülenebilir anahtar seti
 _DOSSIER_ROWS = [
     ("Durum", "status"),
+    ("Genel Uygunluk (overall_pass)", "overall_pass"),
     ("Basınç Dayanımı Yeterli", "Pressure_Adequate"),
     ("Gerekli Alan A_req (mm²)", "A_req"),
     ("Mevcut Alan A_avail (mm²)", "A_avail"),
@@ -388,17 +389,31 @@ def build_pdf_report(
         story.append(Spacer(1, 8 * mm))
         story.append(Paragraph("Split Tee / Full Encirclement Sleeve Doğrulaması (ASME B31.8-2025)", heading))
         pe = st_res.get("pressurized") or {}
+        a_req_expr = "A_req = d_opening × t" if float(res.get("branch_angle_deg", 90.0) or 90.0) < 90.0 else "A_req = d × t"
+        pressure_boundary_text = (
+            "Basınçlı (uçları çevresel kaynaklı)"
+            if st_res.get("sleeve_pressure_containing")
+            else "Basınç tutmayan takviye manşonu"
+        )
+        pressure_boundary_ref = (
+            "Para 831.4.2(j) / Fig. I-1.1-4"
+            if st_res.get("sleeve_pressure_containing")
+            else "Para 831.4.2(c)/(f)"
+        )
         st_rows = [
             ["Parametre", "Değer", "Kriter"],
-            ["A_req (gerekli alan)", f"{st_res.get('A_R', '-')} mm²", "A_req = d × t"],
-            ["A_avail (mevcut alan)", f"{st_res.get('A_avail', '-')} mm²", f"A1={st_res.get('A1','-')}, A2={st_res.get('A2','-')}, A4={st_res.get('A4','-')}"],
+            ["A_req (gerekli alan)", f"{st_res.get('A_R', '-')} mm²", a_req_expr],
+            ["A_avail (mevcut alan)", f"{st_res.get('A_avail', '-')} mm²", f"A1={st_res.get('A1','-')}, A2={st_res.get('A2','-')}, A3={st_res.get('A3','-')}, A4={st_res.get('A4','-')}"],
             ["Manşon (T_sleeve / boy)", f"{st_res.get('T_sleeve_mm','-')} / {st_res.get('sleeve_length_mm','-')} mm", "Complete encirclement (Appendix F)"],
+            ["Basınç sınırı", pressure_boundary_text, pressure_boundary_ref],
         ]
         if pe:
             st_rows.append(["Manşon hoop kalınlığı (t_hoop)", f"{pe.get('t_hoop_mm','-')} mm", "P·D/(2·S·E·F·T)"])
             st_rows.append(["Uç fillet kaynak bacağı", f"{pe.get('end_fillet_leg_min_mm','-')}–{pe.get('end_fillet_leg_max_mm','-')} mm", "1.0t+gap … 1.4t+gap (Fig. I-1.1-4)"])
-            st_rows.append(["Uç yüz kalınlığı", f"≤ {pe.get('end_face_limit_mm','-')} mm", "≤1.4×hoop, pah ≥45°"])
-        st_rows.append(["Durum", st_res.get("status", "-"), "Appendix F alan yöntemi / 831.4.2(j)"])
+            st_rows.append(["Uç yüz kalınlığı", f"≤ {pe.get('end_face_limit_mm','-')} mm", "≤1.4×t_hoop, aşarsa ≈45° pah (Fig. I-1.1-4)"])
+        st_fallback_ok = st_res.get("thickness_pass") if st_res.get("thickness_pass") is not None else st_res.get("pass")
+        st_status_txt = st_res.get("status") or ("UYGUN" if st_fallback_ok else "YETERSİZ")
+        st_rows.append(["Durum", st_status_txt, "Appendix F alan yöntemi / 831.4.2(j)"])
         st_tbl = Table(st_rows, colWidths=[55 * mm, 55 * mm, 55 * mm])
         st_tbl.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),

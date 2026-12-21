@@ -148,3 +148,24 @@ def test_representative_recs_keys_differ_between_locales():
         if k in _RECS_IDENTICAL_OK:
             continue
         assert tr[k] != en[k], f"Key {k} should have different TR/EN values"
+
+
+def test_b7_b10_analysis_and_thickness_basis_keys_present_and_translated():
+    tr = _load_locale("tr")
+    en = _load_locale("en")
+    assert set(tr.keys()) == set(en.keys())
+    required = [
+        "inputs.thickness_basis_help",
+        "analysis.overall_fail",
+        "analysis.conditional_angle",
+        "analysis.status_overall_fail",
+        "analysis.hot_tap_pressure_ratio",
+        "analysis.split_tee_title",
+        "analysis.split_tee_thickness_fail",
+        "analysis.split_tee_hoop_fail",
+    ]
+    for k in required:
+        assert k in tr and k in en
+        assert tr[k] != en[k]
+    assert "nominal" in en["inputs.thickness_basis_help"]
+    assert "minimum" in en["inputs.thickness_basis_help"]

@@ -455,5 +455,237 @@ class TestScenarioDrivenImprovements:
         assert res["overall_pass"] is False
 
 
+class TestSplitTeeAuditFixes:
+    """Prove-It regression tests for Split Tee / Full Encirclement Sleeve audit fixes."""
+
+    def test_split_tee_zero_length_gives_zero_A4_and_fails(self):
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        eng = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 0.0},
+            design_temp=20.0, fitting_smys=413.7,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res["A4"] == 0.0
+        assert res["W_p"] == 0.0
+        assert res["Need_Reinf"] is True
+        assert res["split_tee"]["pass"] is False
+
+    def test_split_tee_angled_projects_opening_od_for_A4_and_propose(self):
+        import math
+        from engine import propose_fitting_dimensions
+
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        eng = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 1000.0},
+            design_temp=20.0, fitting_smys=413.7, branch_angle_deg=45.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        expected_od_proj = branch["OD_mm"] / math.sin(math.radians(45.0))
+        assert res["split_tee"]["opening_mm"] == pytest.approx(expected_od_proj, abs=0.2)
+
+        dm = eng.evaluate_decision_matrix(run, branch)
+        dims = propose_fitting_dimensions(
+            run, branch, dm, selected_fitting="SPLIT TEE",
+            branch_angle_deg=45.0, P_mpa=6.0, fitting_smys=413.7,
+        )
+        assert dims["sleeve"]["L_sleeve_min_mm"] == round(2.0 * dims["d_opening_mm"], 1)
+
+    def test_split_tee_hot_tap_end_weld_uses_header_wt_and_gates_non_sleeve(self):
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        eng_st = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 20.0, "D_pad": 800.0},
+            design_temp=20.0, fitting_smys=413.7, sleeve_pressure_containing=True,
+        )
+        res_st = eng_st.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res_st["min_welds"]["hot_tap_leg_min"] == pytest.approx(run["WT_mm"], abs=0.05)
+        assert res_st["min_welds"]["hot_tap_leg_min"] == pytest.approx(
+            res_st["split_tee"]["pressurized"]["end_fillet_leg_min_mm"], abs=0.05
+        )
+        # Pad thickness 20.0 > 1.4 * 12.7 = 17.78 -> explicit chamfer warning
+        assert any("pah" in m["text"].lower() or "chamfer" in m["text"].lower() for m in res_st["messages"])
+
+        # Non-sleeve fitting should not get pressurized sleeve hot-tap end fillet criteria
+        res_pad = eng_st.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert res_pad["min_welds"]["hot_tap_leg_min"] == 0.0
+
+    def test_split_tee_A3_excludes_out_of_zone_outer_weld_and_syncs_L_eff(self):
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        # D_pad = 1000 > 2 * d_opening (~609.6) -> outer sleeve weld is outside zone
+        eng_wide = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 8.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 1000.0},
+            design_temp=20.0, fitting_smys=413.7,
+        )
+        res_wide = eng_wide.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res_wide["A3"] == pytest.approx(2.0 * (0.5 * 6.0 ** 2), abs=0.05)
+        zones = {z["code"]: z["value"] for z in res_wide["area_details"]["zone"]}
+        assert zones["Leff"] == zones["Lzone"]
+        assert not any("weep hole" in m["text"].lower() or "çevresinin yarısını" in m["text"].lower() for m in res_wide["messages"])
+
+        # D_pad = 500 <= 2 * d_opening (~609.6) -> outer sleeve weld is inside zone
+        eng_in = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 8.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 500.0},
+            design_temp=20.0, fitting_smys=413.7,
+        )
+        res_in = eng_in.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res_in["A3"] == pytest.approx(2.0 * (0.5 * 6.0 ** 2) + 2.0 * (0.5 * 8.0 ** 2), abs=0.05)
+
+    def test_split_tee_html_and_pdf_report_reflect_hoop_fail_and_A3(self, tmp_path):
+        from reporting.html import build_html_report
+        from reporting.pdf import build_pdf_report, reportlab_available, ReportMeta
+
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        eng = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 6.0, "D_pad": 800.0},
+            design_temp=20.0, fitting_smys=413.7, sleeve_pressure_containing=True,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res["split_tee"]["pass"] is True
+        assert res["split_tee"]["thickness_pass"] is False
+        assert res["overall_pass"] is False
+
+        html = build_html_report(eng, run, branch, res, doc_no="ST-01", revision="0")
+        assert "FAIL /" in html
+        assert "PASS (UYGUN)" not in html
+        assert "YETERSİZ" in html
+
+        eng_ang = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 1000.0},
+            design_temp=20.0, fitting_smys=413.7, branch_angle_deg=45.0,
+        )
+        res_ang = eng_ang.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        html_ang = build_html_report(eng_ang, run, branch, res_ang, doc_no="ST-02", revision="0")
+        assert "A_req = d_opening × t" in html_ang
+
+        if reportlab_available():
+            out_pdf = tmp_path / "split_tee.pdf"
+            meta = ReportMeta(project_name="ST Test", doc_number="ST-01")
+            pdf_res = build_pdf_report(res, meta, str(out_pdf), run_data=run, branch_data=branch)
+            assert pdf_res.get("error") is None and out_pdf.exists() and out_pdf.stat().st_size > 500
+
+    def test_evaluate_pressurized_hot_tap_sleeve_rejects_thin_sleeve_and_trigger(self):
+        from engine_math import evaluate_pressurized_hot_tap_sleeve
+
+        ht_thin = evaluate_pressurized_hot_tap_sleeve(
+            P_mpa=6.0, sleeve_od_mm=621.6, pipe_wall_mm=12.7,
+            sleeve_smys_mpa=413.7, F=0.72, E=0.80, T=1.0,
+            lang="tr", sleeve_wt_mm=4.0,
+        )
+        assert ht_thin["hoop_ok"] is False
+        assert ht_thin["pass"] is False
+        assert "hoop" in ht_thin["recommendation"].lower()
+
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+        eng_np = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.7, "D_pad": 800.0},
+            design_temp=20.0, fitting_smys=413.7, sleeve_pressure_containing=False,
+        )
+        res_np = eng_np.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert "pressurized" not in res_np["split_tee"]
+
+    def test_b2_b3_b4_b12_chamfer_conditional_angle_sif_note_and_dossier(self):
+        from reporting.html import build_html_report
+        from reporting.pdf import _DOSSIER_ROWS
+
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "8"}
+
+        # B2: chamfer warning and HTML text reference 1.4 × t_hoop and ~45° (not 1.4 × T_h / 1:3)
+        eng_ch = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 20.0, "D_pad": 800.0},
+            design_temp=20.0, fitting_smys=413.7, sleeve_pressure_containing=True,
+        )
+        res_ch = eng_ch.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        chamfer_msgs = [m["text"] for m in res_ch["messages"] if "pah" in m["text"].lower() or "chamfer" in m["text"].lower()]
+        assert chamfer_msgs and "1.4 × t_hoop" in chamfer_msgs[0] and "45°" in chamfer_msgs[0]
+        assert "1.4 × T_h" not in chamfer_msgs[0] and "1:3" not in chamfer_msgs[0]
+
+        html_ch = build_html_report(eng_ch, run, branch, res_ch, doc_no="CH-01", revision="0")
+        assert "1.4×t_hoop" in html_ch and "45°" in html_ch
+        assert "1:3" not in html_ch
+
+        # B4: combined stress info message clarifies external loads=0
+        assert any("harici yük=0" in m["text"] or "external loads=0" in m["text"] for m in res_ch["messages"])
+
+        # B3: 45° <= beta < 85° sets INDIVIDUAL_STUDY_REQUIRED and conditional badge in HTML
+        eng_ang = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="New Construction", weld_legs={"inner": 7.0, "outer": 7.0},
+            pad_props={"has_pad": True, "T_pad": 16.0, "D_pad": 900.0},
+            design_temp=20.0, fitting_smys=413.7, branch_angle_deg=60.0,
+        )
+        res_ang = eng_ang.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res_ang["branch_angle_warning"] == "INDIVIDUAL_STUDY_REQUIRED"
+        assert res_ang["overall_pass"] is True
+        html_ang = build_html_report(eng_ang, run, branch, res_ang, doc_no="ANG-01", revision="0")
+        assert "KOŞULLU UYGUN" in html_ang
+
+        # B12: overall_pass=False & Need_Reinf=False does NOT print "Uygun — raporu mühendis onayına sunabilirsiniz."
+        eng_fail = PipelineExpertEngine(
+            P_val=60.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
+            op_type="Hot Tap", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 6.0, "D_pad": 800.0},
+            design_temp=20.0, fitting_smys=413.7, sleeve_pressure_containing=True,
+        )
+        res_fail = eng_fail.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert res_fail["Need_Reinf"] is False and res_fail["overall_pass"] is False
+        html_fail = build_html_report(eng_fail, run, branch, res_fail, doc_no="FL-01", revision="0")
+        assert "Uygun — raporu mühendis onayına sunabilirsiniz." not in html_fail
+        assert "Uygun değil" in html_fail
+        assert any(k == "overall_pass" for _, k in _DOSSIER_ROWS)
+
+    def test_sockolet_small_bore_recommendation_and_large_branch_warning(self):
+        import os
+        from ui.ui_3d_viewer import build_geometry_payload
+        from ui.ui_utils import fitting_asset_path
+
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch_small = {"OD_mm": 60.3, "WT_mm": 3.91, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "2"}
+        eng = PipelineExpertEngine(
+            P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.0,
+            op_type="New Construction", weld_legs={"inner": 5.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=413.7,
+        )
+        dm = eng.evaluate_decision_matrix(run, branch_small)
+        sock_recs = [r for r in dm["Recommendations"] if "SOCKOLET" in r["Type"].upper()]
+        assert sock_recs, "Expected small-bore SOCKOLET recommendation"
+        assert sock_recs[0]["Img"].endswith("sockolet.png") and os.path.exists(sock_recs[0]["Img"])
+
+        asset = fitting_asset_path("SOCKOLET (Socket-Weld, ≤ NPS 2)")
+        assert asset and asset.endswith("sockolet.png") and os.path.exists(asset)
+
+        res_small = eng.analyze(run, branch_small, selected_fitting_type="SOCKOLET (Socket-Weld, ≤ NPS 2)")
+        payload = build_geometry_payload(run, branch_small, res_small, "SOCKOLET (Socket-Weld, ≤ NPS 2)", {"has_pad": False}, {"inner": 5.0, "outer": 0.0}, 90.0)
+        assert payload["fit"]["kind"] == "sockolet"
+
+        branch_large = {"OD_mm": 168.3, "WT_mm": 7.11, "SMYS_MPa": 413.7, "Standard": "API 5L", "Grade": "X60", "NPS": "6"}
+        res_large = eng.analyze(run, branch_large, selected_fitting_type="SOCKOLET (Socket-Weld, ≤ NPS 2)")
+        assert any(m["level"] == "warning" and "sockolet" in m["text"].lower() for m in res_large["messages"])
+
+
+
 
 

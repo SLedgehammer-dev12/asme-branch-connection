@@ -27,7 +27,7 @@ PIPE_DATA_FULL = db.PIPE_SCHEDULES
 def render_sidebar_settings():
     """Sidebar: global proje ayarları (birim sistemi) ve kısa yönlendirme."""
     app_icon = asset_path("assets/app_icon.png")
-    tee_icon = asset_path("assets/tee.svg")
+    tee_icon = asset_path("assets/tee.png")
     logo_path = app_icon if os.path.exists(app_icon) else tee_icon
     if os.path.exists(logo_path):
         st.image(logo_path, caption="ASME B31.8 Pipeline Engineering", width="stretch")
@@ -164,7 +164,7 @@ def render_technical_inputs():
 
     c_tol, c_basis = st.columns(2)
     mill_tol_percent = c_tol.number_input(t("inputs.mill_tol"), value=12.5, min_value=0.0, max_value=25.0, step=0.5, key="tech_mill_tol", help=t("inputs.mill_tol_help", "API 5L Spec standardı %12.5"))
-    thickness_basis = c_basis.selectbox(t("inputs.thickness_basis"), ["nominal", "minimum"], index=0, key="tech_thickness_basis", help=t("inputs.thickness_basis_help", "ASME B31.8 / CSA Z662 hesap yaklaşımı"))
+    thickness_basis = c_basis.selectbox(t("inputs.thickness_basis"), ["nominal", "minimum"], index=0, key="tech_thickness_basis", help=t("inputs.thickness_basis_help", "nominal: WT − CA kullanır (ASME B31.8'de tasarım faktörü F hadde alttoleransını zaten kapsar). minimum: WT × (1 − tol%) − CA ile ek muhafazakâr net kalınlık hesaplar."))
 
     is_sour_service = st.checkbox(t("inputs.sour_label", "Ekşi Gaz Servisi (NACE MR0175 / Sour)"), value=False, key="tech_is_sour", help=t("inputs.sour_help", "H2S içeren ortam için metalurji ve sertlik kontrolleri"))
 

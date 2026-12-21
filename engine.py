@@ -706,6 +706,7 @@ def evaluate_minimum_weld_sizes(
     has_pad: bool = False,
     sleeve_pressure_containing: bool = False,
     gap_mm: float = 0.0,
+    header_nominal_wt_mm: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     ASME B31.8-2025 Mandatory Appendix I kaynak detaylarına göre minimum kaynak
@@ -715,7 +716,7 @@ def evaluate_minimum_weld_sizes(
       B = branşman nominal et kalınlığı.
     - Fig. I-1.1-2 (lokal takviye): tüm kaynaklar eşit bacak; min. boğaz = 0.707 × bacak.
     - Fig. I-1.1-4 (basınçlı hot tap tee manşonu): uç fillet kaynak bacağı
-      1.0t + gap ... 1.4t + gap (t = boru cidarı).
+      1.0t + gap ... 1.4t + gap (t = ana hat boru cidarı).
 
     Normatif değerler lisanslı ASME B31.8-2025 kopyası ile doğrulanmalıdır.
     """
@@ -725,7 +726,10 @@ def evaluate_minimum_weld_sizes(
     throat_min = 0.707 * W1_min            # 45 derece fillet: boğaz = 0.707 × bacak
     w_outer_min = W1_min if (has_pad or T_pad > 0) else 0.0
 
-    t = max(0.0, float(wt_b_net))
+    t = max(
+        0.0,
+        float(header_nominal_wt_mm) if header_nominal_wt_mm is not None else float(wt_b_net),
+    )
     gap = max(0.0, gap_mm or 0.0)
     hot_tap_leg_min = (1.0 * t + gap) if sleeve_pressure_containing else 0.0
     hot_tap_leg_max = (1.4 * t + gap) if sleeve_pressure_containing else 0.0
@@ -1304,6 +1308,23 @@ class DecisionMatrixEvaluator:
                 rec["Assumptions"] = assumptions.copy()
 
         is_hot_tap = op_type == "Hot Tap"
+        branch_nps_num = _nps_to_number(branch.get("NPS", ""))
+        if (
+            (not is_hot_tap)
+            and (d_ratio <= 0.25)
+            and (branch_nps_num is not None)
+            and (branch_nps_num <= 2.0)
+            and not any("SOCKOLET" in r.get("Type", "").upper() for r in recs)
+        ):
+            sock_trace = [dict(t) if isinstance(t, dict) else self._make_trace_item(str(t), "") for t in (recs[0].get("ClauseTrace", []) if recs else [])]
+            sock_assump = list(recs[0].get("Assumptions", [])) if recs else []
+            recs.append({
+                "Type": "SOCKOLET (MSS SP-97, ≤ NPS 2)",
+                "Priority": "Recommended",
+                "Desc": "Küçük çaplı branşman (≤ NPS 2, d/D ≤ %25): MSS SP-97 / ASME B16.11 soket kaynaklı Sockolet uygundur. Ref: 831.4.2(d), 831.4.2(k)",
+                "ClauseTrace": sock_trace,
+                "Assumptions": sock_assump,
+            })
 
         # No DM rule matched — log warning only (DM rules cover all 9 cases completely)
         if not recs:
@@ -1323,17 +1344,21 @@ class DecisionMatrixEvaluator:
         for r in recs:
             # Görsel atama
             if "SPLIT TEE" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "split_tee.svg")
+                r["Img"] = os.path.join(asset_dir, "split_tee.png")
+            elif "SADDLE" in r["Type"]:
+                r["Img"] = os.path.join(asset_dir, "saddle.png")
             elif "SLEEVE" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "sleeve.svg")
+                r["Img"] = os.path.join(asset_dir, "sleeve.png")
             elif "PAD" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "repad.svg")
+                r["Img"] = os.path.join(asset_dir, "repad.png")
             elif "TEE" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "tee.svg")
+                r["Img"] = os.path.join(asset_dir, "tee.png")
             elif "SOCKOLET" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "sockolet.svg")
+                r["Img"] = os.path.join(asset_dir, "sockolet.png")
             elif "OLET" in r["Type"]:
-                r["Img"] = os.path.join(asset_dir, "weldolet.svg")
+                r["Img"] = os.path.join(asset_dir, "weldolet.png")
+            elif "FABRICATED" in r["Type"]:
+                r["Img"] = os.path.join(asset_dir, "fabricated_branch.png")
 
             # Standart atama (Forged vs ButtWeld)
             if any(x in r["Type"] for x in ["OLET", "SADDLE", "COUPLING"]):
@@ -1632,7 +1657,7 @@ def _base_area_terms(
     wt_b_net = float(dm_res["wt_b_net"])
     weld_legs = weld_legs or {}
 
-    # Açı hesabı (ASME B31.8 Para 831.4.1(b))
+    # Açı hesabı (ASME B31.8 Para 831.4.1(b)); 30° alt sınırı repo geometri korumasıdır (831.4.1(l) <85° bireysel çalışma ister)
     beta_deg = max(30.0, min(90.0, float(branch_angle_deg or 90.0)))
     sin_beta = math.sin(math.radians(beta_deg))
     if beta_deg < 90.0:
@@ -1795,6 +1820,7 @@ def propose_fitting_dimensions(
                 branch_nominal_wt_mm=branch.get("WT_mm", terms["wt_b_net"]),
                 has_pad=has_pad,
                 sleeve_pressure_containing=bool(sleeve_pressure_containing) and is_sleeve_type,
+                header_nominal_wt_mm=run.get("WT_mm", terms["wt_h_net"]),
             ),
             "w_inner_entered": terms["w_inner"],
             "w_outer_entered": terms["w_outer"],
@@ -1835,6 +1861,9 @@ def propose_fitting_dimensions(
     # --- Manşon (SPLIT TEE / FULL ENCIRCLEMENT SLEEVE) — Appendix F ---
     if is_sleeve_type:
         d_eff = terms["d_opening"]
+        sin_beta = terms["sin_beta"]
+        branch_od = float(branch.get("OD_mm", 0.0) or 0.0)
+        branch_od_eff = branch_od / max(sin_beta, 1e-6)
         zone_length = 2.0 * d_eff  # Appendix F: merkezden her iki yanda d_opening (toplam 2d)
         base = evaluate_complete_encirclement_reinforcement(
             d_mm=d_eff,
@@ -1850,10 +1879,9 @@ def propose_fitting_dimensions(
             f_sleeve=terms["f_sleeve"],
             weld_area_mm2=terms["A3"],
             count_pipe_metal=False,
-            opening_od_mm=branch.get("OD_mm", 0.0),
+            opening_od_mm=branch_od_eff,
         )
-        branch_od = float(branch.get("OD_mm", 0.0) or 0.0)
-        cutout_opening = max(d_eff, branch_od)
+        cutout_opening = max(d_eff, branch_od_eff)
         eff_len = max(0.0, zone_length - cutout_opening)
         T_from_area = (
             base["Missing"] / (eff_len * terms["f_sleeve"])
@@ -2111,12 +2139,19 @@ class PipelineExpertEngine:
 
         # Açı, bölge limitleri, mukavemet ve A1/A2/A3 — propose_fitting_dimensions
         # ile ortak _base_area_terms (parite garantisi; ASME B31.8 Para 831.4.1).
-        T_s = self.pad_props.get("T_pad", 0) if self.pad_props.get("has_pad") else 0
+        ftype_upper = (selected_fitting_type or "").upper()
+        is_sleeve_type, olet_over_half_run, base_exempt = _classify_fitting_exemption(
+            selected_fitting_type, run.get("OD_mm", 0.0), branch.get("OD_mm", 0.0)
+        )
+        has_pad_flag = bool(self.pad_props.get("has_pad", False))
+        pad_T = float(self.pad_props.get("T_pad") or 0.0) if (has_pad_flag or is_sleeve_type) else 0.0
+        pad_D = float(self.pad_props.get("D_pad") or 0.0)
+        T_s = pad_T
         terms = _base_area_terms(
             run=run, branch=branch, dm_res=dm_res, d_hole=d_hole,
             branch_angle_deg=self.branch_angle_deg, op_type=self.op_type,
             weld_legs=self.weld_legs,
-            has_pad=bool(self.pad_props.get("has_pad", False)),
+            has_pad=has_pad_flag,
             T_s=T_s, fitting_smys=self.fitting_smys,
         )
         beta_deg = terms["beta_deg"]
@@ -2206,10 +2241,11 @@ class PipelineExpertEngine:
         # ASME B31.8-2025 Mandatory Appendix I minimum kaynak boyutu denetimi
         min_welds = evaluate_minimum_weld_sizes(
             wt_b_net,
-            T_s if self.pad_props.get("has_pad") else 0.0,
+            pad_T if (has_pad_flag or is_sleeve_type) else 0.0,
             branch_nominal_wt_mm=branch.get("WT_mm", wt_b_net),
-            has_pad=self.pad_props.get("has_pad", False),
-            sleeve_pressure_containing=self.sleeve_pressure_containing,
+            has_pad=has_pad_flag,
+            sleeve_pressure_containing=bool(self.sleeve_pressure_containing) and is_sleeve_type,
+            header_nominal_wt_mm=run.get("WT_mm", wt_h_net),
         )
         if w_inner > 0 and w_inner < min_welds["w_inner_min"]:
             self._add_message(
@@ -2221,7 +2257,7 @@ class PipelineExpertEngine:
                     f"minimum per ASME B31.8-2025 Fig. I-1.1-1 ({min_welds['w_inner_min']:.1f} mm = 3B/8, min 6.35 mm)!",
                 ),
             )
-        if self.pad_props.get("has_pad") and w_outer > 0 and w_outer < min_welds["w_outer_min"]:
+        if has_pad_flag and w_outer > 0 and w_outer < min_welds["w_outer_min"]:
             self._add_message(
                 "warning",
                 self._msg(
@@ -2232,7 +2268,7 @@ class PipelineExpertEngine:
                 ),
             )
 
-        if self.pad_props.get("has_pad"):
+        if has_pad_flag and not is_sleeve_type:
             D_pad = self.pad_props.get("D_pad", 0)
             pad_id_rad = branch["OD_mm"] / 2.0
             pad_od_rad = D_pad / 2.0
@@ -2382,16 +2418,13 @@ class PipelineExpertEngine:
 
         # --- ASME B31.8-2025 tam kuşatma (complete encirclement) alan yöntemi ---
         # Split tee / full encirclement manşon MUAF DEĞİLDİR; Mandatory Appendix F alan yöntemi uygulanır.
-        ftype_upper = (selected_fitting_type or "").upper()
-        is_sleeve_type, olet_over_half_run, base_exempt = _classify_fitting_exemption(
-            selected_fitting_type, run.get("OD_mm", 0.0), branch.get("OD_mm", 0.0)
-        )
-        has_pad_flag = bool(self.pad_props.get("has_pad", False))
-        pad_T = float(self.pad_props.get("T_pad") or 0.0) if (has_pad_flag or is_sleeve_type) else 0.0
-        pad_D = float(self.pad_props.get("D_pad") or 0.0)
         complete_encirclement = None
         hot_tap_sleeve = None
         if is_sleeve_type:
+            sin_beta = terms["sin_beta"]
+            branch_od_eff = float(branch.get("OD_mm", 0.0) or 0.0) / max(sin_beta, 1e-6)
+            sleeve_end_weld_in_zone = (0.0 < pad_D <= 2.0 * d_opening) and (has_pad_flag or pad_T > 0.0)
+            A3 = 2.0 * (0.5 * w_inner ** 2) + (2.0 * (0.5 * w_outer ** 2) if sleeve_end_weld_in_zone else 0.0)
             complete_encirclement = evaluate_complete_encirclement_reinforcement(
                 d_mm=d_opening,
                 t_h_mm=t_req_h,
@@ -2406,14 +2439,17 @@ class PipelineExpertEngine:
                 f_sleeve=f_sleeve,
                 weld_area_mm2=A3,
                 count_pipe_metal=False,
-                opening_od_mm=branch.get("OD_mm", 0.0),
+                opening_od_mm=branch_od_eff,
             )
             A1 = complete_encirclement["A1"]
             A2 = complete_encirclement["A2"]
+            A3 = complete_encirclement["A3"]
             A4 = complete_encirclement["A4"]
             A_avail = complete_encirclement["A_avail"]
             Missing_Area = complete_encirclement["Missing"]
-            Need_Reinf = Missing_Area > 0
+            Need_Reinf = not bool(complete_encirclement["pass"])
+            W_p = complete_encirclement["member_length_effective_mm"] / 2.0
+            L_reinforcement = float(complete_encirclement["L_zone_mm"])
             self._add_message(
                 "info" if complete_encirclement["pass"] else "warning",
                 self._msg(
@@ -2425,6 +2461,7 @@ class PipelineExpertEngine:
                     f"A2={complete_encirclement['A2']:.0f}, A3={complete_encirclement['A3']:.0f}, A4={complete_encirclement['A4']:.0f}).",
                 ),
             )
+            # Repo muhafazakar varsayımı: tüm basınçlı Hot Tap manşonlarına 831.4.2(j) uygulanır
             if self.op_type == "Hot Tap" and self.sleeve_pressure_containing:
                 hot_tap_sleeve = evaluate_pressurized_hot_tap_sleeve(
                     P_mpa=self.P_MPa,
@@ -2436,14 +2473,26 @@ class PipelineExpertEngine:
                     T=self.T,
                     gap_mm=0.0,
                     lang=self.lang,
+                    sleeve_wt_mm=pad_T,
                 )
                 self._add_message(
                     "info" if hot_tap_sleeve["pass"] else "warning",
                     self._msg(
-                        f"Basınçlı hot tap tee manşonu (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4): {hot_tap_sleeve['recommendation']}",
-                        f"Pressurized hot tap tee sleeve (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4): {hot_tap_sleeve['recommendation']}",
+                        f"Basınçlı hot tap tee manşonu (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4; repo varsayımı): {hot_tap_sleeve['recommendation']}",
+                        f"Pressurized hot tap tee sleeve (ASME B31.8-2025 Para 831.4.2(j) / Fig. I-1.1-4; repo assumption): {hot_tap_sleeve['recommendation']}",
                     ),
                 )
+                end_face_lim = float(hot_tap_sleeve.get("end_face_limit_mm", 0.0) or 0.0)
+                if end_face_lim > 0.0 and pad_T > end_face_lim:
+                    self._add_message(
+                        "warning",
+                        self._msg(
+                            f"Manşon uç pah uyarısı (ASME B31.8-2025 Fig. I-1.1-4): Manşon et kalınlığı ({pad_T:.2f} mm), "
+                            f"maksimum kaynak ucu sınırını ({end_face_lim:.2f} mm = 1.4 × t_hoop) aşıyor; uç yüzü ≈45° pahlanmalıdır.",
+                            f"Sleeve end chamfer warning (ASME B31.8-2025 Fig. I-1.1-4): sleeve wall ({pad_T:.2f} mm) "
+                            f"exceeds end-face limit ({end_face_lim:.2f} mm = 1.4 × t_hoop); taper/chamfer end face at ≈45° per Fig. I-1.1-4.",
+                        ),
+                    )
         else:
             A_avail = A1 + A2 + A3 + A4
             Missing_Area = max(0, A_req - A_avail)
@@ -2507,6 +2556,23 @@ class PipelineExpertEngine:
                     "gerekmez; yine de vibrasyon ve diğer yükler için uygun takviye sağlanmalıdır.",
                     "ASME B31.8-2025 Para 831.4.2(d): no reinforcement calculation is required for branch openings of "
                     "NPS 2 (DN 50) and smaller; adequate reinforcement should still be provided for vibration and other loads.",
+                ),
+            )
+        if (
+            selected_fitting_type
+            and ("SOCKOLET" in ftype_upper)
+            and ("WELDOLET" not in ftype_upper)
+            and (branch_nps_num is not None)
+            and (branch_nps_num > 2.0)
+        ):
+            self._add_message(
+                "warning",
+                self._msg(
+                    f"Sockolet boyut uyarısı: Seçilen branşman çapı (NPS {branch.get('NPS', '-')}) NPS 2 (DN 50) "
+                    "üzerindedir; MSS SP-97 / ASME B16.11 soket kaynaklı Sockolet genellikle ≤ NPS 2 küçük çaplarda "
+                    "kullanılır, büyük çaplar için alın kaynaklı WELDOLET değerlendirilmelidir.",
+                    f"Sockolet size warning: selected branch size (NPS {branch.get('NPS', '-')}) exceeds NPS 2 (DN 50); "
+                    "socket-weld MSS SP-97 / ASME B16.11 Sockolets are typically limited to ≤ NPS 2 — consider butt-weld WELDOLET.",
                 ),
             )
 
@@ -2627,10 +2693,12 @@ class PipelineExpertEngine:
             self._msg(
                 f"SIF (ASME B31.8 Appendix E yorumu): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
                 f"Eşdeğer birleşik gerilme (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
-                f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'}.{sif_angle_suffix_tr}",
+                f"izin verilen = {allowable:.1f} MPa -> {'UYGUN' if combined_stress['pass'] else 'AŞIM'} "
+                f"(harici yük=0: yalnız hoop basıncı; SIF eğilme yükünde etkindir).{sif_angle_suffix_tr}",
                 f"SIF (ASME B31.8 Appendix E interpretation): ii = {sif['ii']}, io = {sif['io']} ({selected_fitting_type or 'Fabricated Branch'}). "
                 f"Equivalent combined stress (Von Mises) = {combined_stress['von_mises_mpa']:.1f} MPa, "
-                f"allowable = {allowable:.1f} MPa -> {'COMPLIANT' if combined_stress['pass'] else 'EXCEEDED'}.{sif_angle_suffix_en}",
+                f"allowable = {allowable:.1f} MPa -> {'COMPLIANT' if combined_stress['pass'] else 'EXCEEDED'} "
+                f"(external loads=0: hoop pressure only; SIF applies under bending loads).{sif_angle_suffix_en}",
             ),
         )
 
@@ -2642,9 +2710,13 @@ class PipelineExpertEngine:
             {"code": "L2", "label": "Branşman takviye zonu (L₂)",
              "value": round(L_2, 2),
              "formula": f"L₂ = 2.5 × wt_b_net + T_s = 2.5 × {wt_b_net:.2f} + {pad_T:.2f} = {L_2:.2f} mm"},
-            {"code": "Leff", "label": "Etkin takviye zonu (L_eff = min(L₁, L₂))",
+            {"code": "Leff", "label": "Etkin takviye zonu (L_eff)" if is_sleeve_type else "Etkin takviye zonu (L_eff = min(L₁, L₂))",
              "value": round(L_reinforcement, 2),
-             "formula": f"L_eff = min(L₁, L₂) = min({L_1:.2f}, {L_2:.2f}) = {L_reinforcement:.2f} mm"},
+             "formula": (
+                 f"L_eff = L_zone = {L_reinforcement:.2f} mm (Appendix F)"
+                 if is_sleeve_type else
+                 f"L_eff = min(L₁, L₂) = min({L_1:.2f}, {L_2:.2f}) = {L_reinforcement:.2f} mm"
+             )},
         ]
         if is_sleeve_type and complete_encirclement is not None:
             ce = complete_encirclement
@@ -2879,6 +2951,7 @@ def _normalize_selected_fitting_label(label):
     token_map = {
         "REINFORCING PAD": ["PAD", "REINFORCING PAD", "SADDLE"],
         "WELDOLET / SOCKOLET / OLET": ["WELDOLET", "SOCKOLET", "OLET"],
+        "SOCKOLET (SOCKET-WELD, ≤ NPS 2)": ["SOCKOLET", "OLET", "WELDOLET"],
         "WELDING TEE (FACTORY)": ["WELDING TEE", "FACTORY WELDING TEE", "TEE"],
         "SPLIT TEE": ["SPLIT TEE", "FULL ENCIRCLEMENT SPLIT TEE"],
         "FULL ENCIRCLEMENT SLEEVE": ["FULL ENCIRCLEMENT SLEEVE", "FULL ENCIRCLEMENT", "SLEEVE"],

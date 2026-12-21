@@ -52,7 +52,7 @@ This repository supports both **OpenCode** and **Antigravity** harnesses using a
 - **`b31-engineer`** (`agents/b31-engineer.md` / `.opencode/agents/b31-engineer.md`): Calculation engine authority (`engine.py` only). Owns Barlow pressure formulas, Decision Matrix rules, Area Replacement (A1-A4), Hot Tap calculations, Safe Pressure limits, and HTML calculation report generation.
 - **`b31-database`** (`agents/b31-database.md` / `.opencode/agents/b31-database.md`): Fitting and piping database manager (`fitting_database.py` + `data/`). Owns ASME B16.9, B16.11, MSS SP-97 dimensional tables and material catalogs.
 - **`b31-ui`** (`agents/b31-ui.md` / `.opencode/agents/b31-ui.md`): Streamlit UI frontend agent (`app.py` + `ui/*.py`). Owns 2D/3D visualizations, layout state, input widgets, and presentation.
-- **`b31-qa`** (`agents/b31-qa.md` / `.opencode/agents/b31-qa.md`): Domain QA Gatekeeper. Runs `python3 -m pytest tests/` (691 tests baseline), verifies calculation tolerances, and guards against breaking changes.
+- **`b31-qa`** (`agents/b31-qa.md` / `.opencode/agents/b31-qa.md`): Domain QA Gatekeeper. Runs `python3 -m pytest tests/` (713 tests baseline), verifies calculation tolerances, and guards against breaking changes.
 - **`b31-build`** (`agents/b31-build.md` / `.opencode/agents/b31-build.md`): Packaging and release engineer (`build_exe.py`, PyInstaller, portable bundles).
 
 ## 2. Engineering & Quality Specialists (agent-skills)
@@ -112,7 +112,7 @@ Orchestration in this repository adheres to the patterns in `references/orchestr
                       ┌─→ code-reviewer (5-axis review)           ─┐
 /ship → parallel ─────┼─→ security-auditor (vulnerability pass)   ─┼─→ Merge → GO / NO-GO + Rollback Plan
                       ├─→ test-engineer (coverage & edge cases)   ─┤
-                      └─→ b31-qa (domain math & 691 test suite)   ─┘
+                      └─→ b31-qa (domain math & 713 test suite)   ─┘
 ```
 - Merge synthesizes:
   1. Blockers (Critical findings from any persona).
@@ -132,7 +132,7 @@ Orchestration in this repository adheres to the patterns in `references/orchestr
 # ASME B31.8 Safety Rules & Non-Negotiables
 
 1. **Calculation Integrity**: Never modify Barlow formulas, Area Replacement logic (A1-A4), or Decision Matrix rules in `engine.py` without explicit review by `b31-engineer` and sign-off by `b31-qa`.
-2. **Regression Floor**: All 691 unit and integration tests must pass at all times (`python3 -m pytest tests/`).
+2. **Regression Floor**: All 713 unit and integration tests must pass at all times (`python3 -m pytest tests/`).
 3. **UI/Engine Separation**: `engine.py` must remain completely decoupled from Streamlit (`st.*`). UI logic stays in `app.py` and `ui/`.
 4. **Code Simplification Boundaries**: Code simplification (`/code-simplify`) may reduce nesting, eliminate dead code, or improve readability, but must NEVER alter calculation results, mathematical formulas, or roundings.
 <!-- stageshow-skill-integration -->

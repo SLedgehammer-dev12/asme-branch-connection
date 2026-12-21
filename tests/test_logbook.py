@@ -176,4 +176,31 @@ def test_get_recent_runs_zero_and_bare_export(tmp_path, monkeypatch):
     assert (tmp_path / "bare_export.json").exists()
 
 
+def test_logbook_restore_preserves_angle_mill_tol_basis_and_op_type():
+    from ui.ui_utils import build_logbook_restore_inputs, validate_saved_inputs
+
+    entry = {
+        "design_temp": 35.0,
+        "pressure": 60.0,
+        "pressure_unit": "Barg",
+        "design_factors": {"F": 0.72, "E": 1.0, "T": 1.0},
+        "corrosion_allowance": 1.5,
+        "run_fitting_data": {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 413.7},
+        "branch_fitting_data": {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 413.7},
+        "analysis_result": {
+            "op_type": "Hot Tap",
+            "branch_angle_deg": 60.0,
+            "mill_tol_percent": 10.0,
+            "thickness_basis": "minimum",
+        },
+    }
+    raw = build_logbook_restore_inputs(entry, defaults={"op_type": "New Construction"})
+    sanitized, errs = validate_saved_inputs(raw)
+    assert not errs
+    assert sanitized["op_type"] == "Hot Tap"
+    assert sanitized["branch_angle_deg"] == 60.0
+    assert sanitized["mill_tol_percent"] == 10.0
+    assert sanitized["thickness_basis"] == "minimum"
+
+
 

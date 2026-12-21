@@ -53,9 +53,17 @@ def build_html_report(
     </style>
     """
 
-    status_class = "pass" if not res.get("Need_Reinf", False) else "fail"
-    status_text = "PASS (UYGUN)" if not res.get("Need_Reinf", False) else "FAIL / TAKVİYE GEREKLİ"
-    if res.get("is_exempt", False):
+    overall_ok = (res.get("overall_pass") is not False) and (not res.get("Need_Reinf", False))
+    angle_cond = (
+        overall_ok
+        and (res.get("branch_angle_warning") == "INDIVIDUAL_STUDY_REQUIRED")
+    )
+    status_class = "pass" if overall_ok else "fail"
+    if angle_cond:
+        status_text = "KOŞULLU UYGUN (BİREYSEL MÜHENDİSLİK ÇALIŞMASI GEREKLİ)"
+    else:
+        status_text = "PASS (UYGUN)" if overall_ok else "FAIL / TAKVİYE VEYA TASARIM REVİZYONU GEREKLİ"
+    if res.get("is_exempt", False) and (res.get("overall_pass") is not False):
         status_text = "PASS (STANDART ÜRÜN MUAFİYETİ)"
         status_class = "pass"
     if not res.get("Pressure_Adequate", True):
@@ -85,11 +93,17 @@ def build_html_report(
     a_avail = float(res.get("A_avail", 0) or 0)
     is_exempt = bool(res.get("is_exempt", False))
     margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
-    if is_exempt:
+    if is_exempt and overall_ok:
         next_action = "Muaf — ek alan hesabı gerekmez; üretici kalifikasyonunu doğrulayın."
         area_summary_line = f"A_req = {a_req:.2f} mm² · Standart ürün muafiyeti (ek alan hesabı gerekmez)"
     elif res.get("Need_Reinf", False):
         next_action = "Takviye gerekli — pad/manşon boyutlandırın veya daha büyük fitting seçin."
+        area_summary_line = f"A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%"
+    elif not overall_ok:
+        next_action = "Uygun değil — manşon kalınlığı, basınç/gerilme veya Hot Tap güvenlik limitlerini revize edin."
+        area_summary_line = f"A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%"
+    elif angle_cond:
+        next_action = "Koşullu uygun — β < 85° nedeniyle Para 831.4.1(l) bireysel mühendislik çalışması ile onaylayın."
         area_summary_line = f"A_req = {a_req:.2f} mm² · A_avail = {a_avail:.2f} mm² · Marj = {margin_pct:+.1f}%"
     else:
         next_action = "Uygun — raporu mühendis onayına sunabilirsiniz."
@@ -275,21 +289,28 @@ def build_html_report(
     st = res.get("split_tee")
     if st:
         pe = st.get("pressurized") or {}
+        a_req_expr = "A_req = d_opening × t" if float(res.get("branch_angle_deg", 90.0) or 90.0) < 90.0 else "A_req = d × t"
+        st_overall_ok = bool(st["thickness_pass"] if st.get("thickness_pass") is not None else st.get("pass"))
         st_rows = [
             "<tr><td>Yöntem</td><td>Complete encirclement alan yöntemi</td><td>ASME B31.8-2025 Appendix F (Fig. F-2.1.5-1)</td><td>—</td></tr>",
-            f"<tr><td>A_req (gerekli alan)</td><td>{st.get('A_R','-')} mm²</td><td>A_req = d × t</td><td>—</td></tr>",
+            f"<tr><td>A_req (gerekli alan)</td><td>{st.get('A_R','-')} mm²</td><td>{a_req_expr}</td><td>—</td></tr>",
             f"<tr><td>A_avail (mevcut alan)</td><td>{st.get('A_avail','-')} mm²</td><td>A1={st.get('A1','-')}, A2={st.get('A2','-')}, A3={st.get('A3','-')}, A4={st.get('A4','-')}</td><td><span class=\"{'pass' if st.get('pass') else 'fail'}\">{'UYGUN' if st.get('pass') else 'YETERSİZ'}</span></td></tr>",
-            f"<tr><td>Manşon (T_sleeve / boy)</td><td>{st.get('T_sleeve_mm','-')} mm / {st.get('sleeve_length_mm','-')} mm</td><td>Takviye elemanı (Mandatory Appendix I, Fig. I-1.1-3)</td><td>—</td></tr>",
+            f"<tr><td>Manşon (T_sleeve / boy)</td><td>{st.get('T_sleeve_mm','-')} mm / {st.get('sleeve_length_mm','-')} mm</td><td>Takviye elemanı (Mandatory Appendix I, Fig. I-1.1-3)</td><td><span class=\"{'pass' if st_overall_ok else 'fail'}\">{escape(str(st.get('status', 'UYGUN' if st_overall_ok else 'YETERSİZ')))}</span></td></tr>",
         ]
         if st.get('sleeve_pressure_containing'):
             st_rows.append("<tr><td>Basınç sınırı</td><td>Basınçlı (uçları çevresel kaynaklı)</td><td>Para 831.4.2(j) / Fig. I-1.1-4</td><td>—</td></tr>")
         else:
             st_rows.append("<tr><td>Basınç sınırı</td><td>Basınç tutmayan takviye manşonu</td><td>Para 831.4.2(c)/(f)</td><td>—</td></tr>")
         if pe:
-            st_rows.append(f"<tr><td>Manşon hoop kalınlığı (t_hoop)</td><td>{pe.get('t_hoop_mm','-')} mm</td><td>P·D/(2·S·E·F·T), E={pe.get('E_factor','-')}</td><td>—</td></tr>")
+            t_slv = float(st.get('T_sleeve_mm') or 0.0)
+            t_hp = float(pe.get('t_hoop_mm') or 0.0)
+            hoop_ok = (t_slv >= t_hp) if t_hp > 0 else bool(pe.get('pass'))
+            end_lim = float(pe.get('end_face_limit_mm') or 0.0)
+            end_ok = (t_slv <= end_lim) if end_lim > 0 else bool(pe.get('pass'))
+            st_rows.append(f"<tr><td>Manşon hoop kalınlığı (t_hoop)</td><td>{pe.get('t_hoop_mm','-')} mm</td><td>P·D/(2·S·E·F·T), E={pe.get('E_factor','-')}</td><td><span class=\"{'pass' if hoop_ok else 'fail'}\">{'UYGUN' if hoop_ok else 'YETERSİZ'}</span></td></tr>")
             st_rows.append(f"<tr><td>Uç fillet kaynak bacağı</td><td>{pe.get('end_fillet_leg_min_mm','-')}–{pe.get('end_fillet_leg_max_mm','-')} mm</td><td>1.0t+gap … 1.4t+gap (Fig. I-1.1-4)</td><td>—</td></tr>")
             st_rows.append(f"<tr><td>Etkin kaynak boğazı</td><td>{pe.get('effective_throat_min_mm','-')}–{pe.get('effective_throat_max_mm','-')} mm</td><td>0.7t … 1.0t</td><td>—</td></tr>")
-            st_rows.append(f"<tr><td>Uç yüz kalınlığı</td><td>≤ {pe.get('end_face_limit_mm','-')} mm</td><td>≤1.4×hoop, pah ≥45°</td><td><span class=\"{'pass' if pe.get('pass') else 'fail'}\">{'UYGUN' if pe.get('pass') else 'YETERSİZ'}</span></td></tr>")
+            st_rows.append(f"<tr><td>Uç yüz kalınlığı</td><td>≤ {pe.get('end_face_limit_mm','-')} mm</td><td>≤1.4×t_hoop, aşarsa ≈45° pah (Fig. I-1.1-4)</td><td><span class=\"{'pass' if end_ok else 'fail'}\">{'UYGUN' if end_ok else 'PAH GEREKLİ'}</span></td></tr>")
         safety_html += f"""
     <h2>3b. Split Tee / Full Encirclement Sleeve Doğrulaması (ASME B31.8-2025)</h2>
     <table>

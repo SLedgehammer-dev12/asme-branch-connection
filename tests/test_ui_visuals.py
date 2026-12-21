@@ -220,3 +220,65 @@ class TestBuildGeometryPayload:
         assert "branchSBot" in html
         assert "sTopBranch" in html
         assert "overlaps(" in html
+        assert "!isSleeveOrSaddle" in html
+        assert "tSectionA4" in html
+
+    def test_2d_and_3d_support_engine_hot_tap_keys_and_sleeve_labels(self):
+        ar = dict(
+            _AR,
+            op_type="Hot Tap",
+            hot_tap={
+                "P_safe_MPa": 6.4,
+                "t_effective_mm": 11.2,
+                "d_penetration_mm": 3.1,
+                "pass": True,
+                "derating_ratio": 1.08,
+            },
+            split_tee={
+                "T_sleeve_mm": 8.0,
+                "sleeve_length_mm": 400.0,
+                "sleeve_pressure_containing": True,
+            },
+        )
+        payload = build_geometry_payload(_RUN, _BRANCH, ar, "SPLIT TEE", _PAD_YES, _WELD, 90.0)
+        assert payload["calc"]["hot_tap"]["t_eff_mm"] == pytest.approx(11.2)
+        assert payload["calc"]["hot_tap"]["d_pen_mm"] == pytest.approx(3.1)
+        assert payload["calc"]["hot_tap"]["derating_pct"] == pytest.approx(108.0)
+
+        svg = build_section_svg(
+            _RUN, _BRANCH, ar, fitting_type="SPLIT TEE",
+            pad_props=_PAD_YES, weld_legs=_WELD, branch_angle_deg=90.0,
+        )
+        assert "t_eff=11.20 mm" in svg
+        assert "d_pen=3.1 mm" in svg
+        assert "P_safe/P_op=%108.0" in svg
+        assert "T_s = 8.0 mm" in svg
+        assert "T_p =" not in svg
+
+    def test_2d_and_3d_hot_tap_pass_none_renders_na_and_conditional_angle_badge(self):
+        ar_na = dict(
+            _AR,
+            op_type="Hot Tap",
+            branch_angle_warning="INDIVIDUAL_STUDY_REQUIRED",
+            overall_pass=True,
+            hot_tap={
+                "P_safe_MPa": 6.4,
+                "t_effective_mm": 11.2,
+                "d_penetration_mm": 3.1,
+                "pass": None,
+                "derating_ratio": 1.08,
+            },
+        )
+        svg = build_section_svg(
+            _RUN, _BRANCH, ar_na, fitting_type="SPLIT TEE",
+            pad_props=_PAD_YES, weld_legs=_WELD, branch_angle_deg=60.0,
+        )
+        assert "API RP 2201 Hot Tap [N/A]" in svg
+        assert "API RP 2201 Hot Tap [PASS]" not in svg
+        assert "KOŞULLU (β&lt;85°)" in svg
+
+        payload = build_geometry_payload(_RUN, _BRANCH, ar_na, "SPLIT TEE", _PAD_YES, _WELD, 60.0)
+        assert payload["calc"]["branch_angle_warning"] == "INDIVIDUAL_STUDY_REQUIRED"
+        html = _embed_payload(payload)
+        assert "C.hot_tap.pass === true ? 'PASS'" in html
+        assert "KOŞULLU (β<85°)" in html

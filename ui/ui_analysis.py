@@ -81,6 +81,7 @@ def _safe_filename(value: str) -> str:
 FITTING_FORM_SPEC = {
     "REINFORCING PAD": {"weld": "dual", "pad": True, "sleeve_radio": False},
     "WELDOLET / SOCKOLET / OLET": {"weld": "single", "pad": False, "sleeve_radio": False},
+    "SOCKOLET (Socket-Weld, ≤ NPS 2)": {"weld": "single", "pad": False, "sleeve_radio": False},
     "WELDING TEE (Factory)": {"weld": "none", "pad": False, "sleeve_radio": False},
     "SPLIT TEE": {"weld": "dual", "pad": True, "sleeve_radio": True},
     "FULL ENCIRCLEMENT SLEEVE": {"weld": "dual", "pad": True, "sleeve_radio": True},
@@ -149,8 +150,14 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     # Yönetici özeti (C10)
     a_req = float(ar.get("A_req", 0) or 0)
     a_avail = float(ar.get("A_avail", 0) or 0)
+    overall_pass = ar.get("overall_pass")
+    angle_cond = (
+        (overall_pass is not False)
+        and (not need_reinf)
+        and (ar.get("branch_angle_warning") == "INDIVIDUAL_STUDY_REQUIRED")
+    )
     margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
-    if is_exempt:
+    if is_exempt and (overall_pass is not False):
         summary_verdict = t("analysis.exempt", "✅ Standart Ürün Muafiyeti")
         governing = t("ux3.exec_gov_exempt", "Standart Ürün Muafiyeti")
         next_action = t("ux3.exec_action_exempt", "Muaf — ek hesap gerekmez")
@@ -158,6 +165,14 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         summary_verdict = t("analysis.fail", "❌ Takviye Gerekli (FAIL)")
         governing = t("ux3.exec_gov_area", "Alan Telafisi")
         next_action = t("ux3.exec_action_reinf", "Takviye gerekli — pad/manşon boyutlandırın")
+    elif overall_pass is False:
+        summary_verdict = t("analysis.overall_fail", "❌ Yetersiz / Tasarım Kontrolü (FAIL)")
+        governing = t("analysis.overall_fail_gov", "Manşon / Basınç / Gerilme Kontrolü")
+        next_action = t("analysis.overall_fail_action", "Manşon kalınlığı, gerilme veya işletme limitlerini düzeltin")
+    elif angle_cond:
+        summary_verdict = t("analysis.conditional_angle", "⚠️ Koşullu Uygun (β < 85° — Bireysel Çalışma Gerekli)")
+        governing = t("ux3.exec_gov_area", "Alan Telafisi")
+        next_action = t("analysis.conditional_angle_action", "Alan yeterli; Para 831.4.1(l) gereği bireysel mühendislik çalışması ile doğrulayın")
     else:
         summary_verdict = t("analysis.pass", "✅ Yeterli (PASS)")
         governing = t("ux3.exec_gov_area", "Alan Telafisi")
@@ -237,31 +252,56 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     # Basınç dayanımı yetersizliği (uyarı + devam eden hesap)
     if not ar.get("Pressure_Adequate", True):
         st.error(
-            "❌ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı, ASME B31.8 "
-            "Barlow gerekli kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; bu tasarım basınç "
-            "dayanımı açısından UYGUN DEĞİLDİR ve onay amaçlı kullanılamaz."
+            t(
+                "analysis.pressure_inadequate",
+                "❌ **Basınç Dayanımı Yetersiz (WARNING):** Ana hat ve/veya branşman net et kalınlığı, ASME B31.8 "
+                "Barlow gerekli kalınlığının altındadır. Hesaplama bilgilendirme amaçlı sürdürüldü; bu tasarım basınç "
+                "dayanımı açısından UYGUN DEĞİLDİR ve onay amaçlı kullanılamaz.",
+            )
         )
 
     # Durum kartı
-    if is_exempt:
+    if is_exempt and (overall_pass is not False):
         st.success(
-            f"✅ **Standart Ürün Muafiyeti:** {selected_fitting} tipi için ASME B31.8 Para 831.4.2 "
-            "gereği alan telafisi üretici garantisi altındadır. İlave takviye hesabı opsiyoneldir."
+            t(
+                "analysis.status_exempt",
+                "✅ **Standart Ürün Muafiyeti:** {fitting} tipi için ASME B31.8 Para 831.4.2 "
+                "gereği alan telafisi üretici garantisi altındadır. İlave takviye hesabı opsiyoneldir.",
+                fitting=selected_fitting,
+            )
+        )
+    elif not need_reinf and (overall_pass is not False):
+        st.success(
+            t(
+                "analysis.status_pass",
+                "✅ **Yeterli (PASS):** Mevcut alan ({a_avail}), gerekli alanı ({a_req}) tam olarak karşılamaktadır.",
+                a_avail=us.fmt_area(ar["A_avail"]),
+                a_req=us.fmt_area(ar["A_req"]),
+            )
         )
     elif not need_reinf:
-        st.success(
-            f"✅ **Yeterli (PASS):** Mevcut alan ({us.fmt_area(ar['A_avail'])}), gerekli alanı "
-            f"({us.fmt_area(ar['A_req'])}) tam olarak karşılamaktadır."
+        st.error(
+            t(
+                "analysis.status_overall_fail",
+                "❌ **Yetersiz / Tasarım Kriteri Sağlanmadı (FAIL):** Alan telafisi yeterli görünse de "
+                "manşon hoop kalınlığı (T_sleeve < t_hoop), Hot Tap güvenlik sınırı, bileşke gerilme "
+                "veya açı limiti nedeniyle tasarım UYGUN DEĞİLDİR.",
+            )
         )
     else:
         st.error(
-            f"❌ **Takviye Gerekli (FAIL):** Eksik alan: {us.fmt_area(missing)}. "
-            f"Mevcut: {us.fmt_area(ar['A_avail'])} < Gerekli: {us.fmt_area(ar['A_req'])}"
+            t(
+                "analysis.status_fail",
+                "❌ **Takviye Gerekli (FAIL):** Eksik alan: {missing}. Mevcut: {a_avail} < Gerekli: {a_req}",
+                missing=us.fmt_area(missing),
+                a_avail=us.fmt_area(ar["A_avail"]),
+                a_req=us.fmt_area(ar["A_req"]),
+            )
         )
 
     # Otomatik Pad Boyutlandırma Önerisi
     auto_pad = ar.get("auto_pad", {})
-    if need_reinf and auto_pad.get("needed"):
+    if need_reinf and auto_pad.get("needed") and not ar.get("split_tee"):
         st.warning(
             f"💡 **Otomatik Takviye Pedi Önerisi (Auto-Size Pad):**\n"
             f"Eksik {us.fmt_area(missing)} alanı kapatmak için gereken minimum Takviye Pedi: "
@@ -453,7 +493,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                     )
                 )
                 st.metric("Etkili Kalan Kalınlık (t_eff)", t_eff_str)
-                st.metric("Basınç Derating Oranı", f"{ht.get('derating_ratio','-')}x")
+                st.metric(t("analysis.hot_tap_pressure_ratio", "Basınç Emniyet Oranı (P_safe / P_op)"), f"{ht.get('derating_ratio','-')}x")
                 op_p = ht.get("operating_pressure_MPa", 0.0)
                 if op_p > p_shell:
                     st.info(
@@ -501,33 +541,49 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
         st_res = ar.get("split_tee")
         if st_res:
             st.markdown("---")
-            st.markdown("##### 🧩 Split Tee / Full Encirclement Sleeve Doğrulaması (ASME B31.8-2025)")
+            st.markdown(t("analysis.split_tee_title", "##### 🧩 Split Tee / Full Encirclement Sleeve Doğrulaması (ASME B31.8-2025)"))
             c1, c2, c3 = st.columns(3)
             with c1:
-                st.metric("A_req (gerekli)", us.fmt_area(float(st_res.get('A_R', 0))))
+                st.metric(t("analysis.split_tee_a_req", "A_req (gerekli)"), us.fmt_area(float(st_res.get('A_R', 0))))
             with c2:
-                st.metric("A_avail (mevcut)", us.fmt_area(float(st_res.get('A_avail', 0))),
-                          delta=f"A1={us.fmt_area(float(st_res.get('A1', 0)))}, A2={us.fmt_area(float(st_res.get('A2', 0)))}, A4={us.fmt_area(float(st_res.get('A4', 0)))}")
+                st.metric(t("analysis.split_tee_a_avail", "A_avail (mevcut)"), us.fmt_area(float(st_res.get('A_avail', 0))),
+                          delta=f"A1={us.fmt_area(float(st_res.get('A1', 0)))}, A2={us.fmt_area(float(st_res.get('A2', 0)))}, A3={us.fmt_area(float(st_res.get('A3', 0)))}, A4={us.fmt_area(float(st_res.get('A4', 0)))}")
             with c3:
-                st.metric("Manşon (T / boy)", f"{us.fmt_length(float(st_res.get('T_sleeve_mm', 0)))} / {us.fmt_length(float(st_res.get('sleeve_length_mm', 0)))}")
-            if st_res.get("pass"):
-                st.success(f"✅ Alan yöntemi UYGUN (Appendix F): A_avail ≥ A_req.")
+                st.metric(t("analysis.split_tee_sleeve", "Manşon (T / boy)"), f"{us.fmt_length(float(st_res.get('T_sleeve_mm', 0)))} / {us.fmt_length(float(st_res.get('sleeve_length_mm', 0)))}")
+            if st_res.get("pass") and st_res.get("thickness_pass", True):
+                st.success(t("analysis.split_tee_pass", "✅ Alan yöntemi ve manşon tasarımı UYGUN (Appendix F)."))
+            elif st_res.get("pass"):
+                st.error(t("analysis.split_tee_thickness_fail", "❌ YETERSİZ (FAIL): Alan yöntemi sağlanıyor ancak basınçlı manşon kalınlığı / uç tasarımı (Para 831.4.2(j)) kriterini sağlamıyor."))
             else:
-                st.error(f"❌ YETERSİZ: Eksik alan {us.fmt_area(float(st_res.get('Missing', 0)))} — manşon kalınlığı/boyu artırılmalıdır.")
+                st.error(t("analysis.split_tee_area_fail", "❌ YETERSİZ: Eksik alan {missing} — manşon kalınlığı/boyu artırılmalıdır.", missing=us.fmt_area(float(st_res.get('Missing', 0)))))
             pe = st_res.get("pressurized")
             if pe:
-                st.markdown("**831.4.2(j) Basınçlı Hot Tap Tee Manşon Uç Tasarımı (Fig. I-1.1-4):**")
+                st.markdown(t("analysis.split_tee_pressurized_title", "**831.4.2(j) Basınçlı Hot Tap Tee Manşon Uç Tasarımı (Fig. I-1.1-4):**"))
                 pc1, pc2, pc3, pc4 = st.columns(4)
-                pc1.metric("Hoop Kalınlığı (t_hoop)", us.fmt_length(float(pe.get('t_hoop_mm', 0))))
-                pc2.metric("Uç Kaynak Bacağı", f"{us.fmt_length(float(pe.get('end_fillet_leg_min_mm', 0)))}–{us.fmt_length(float(pe.get('end_fillet_leg_max_mm', 0)))}")
-                pc3.metric("Etkin Boğaz", f"{us.fmt_length(float(pe.get('effective_throat_min_mm', 0)))}–{us.fmt_length(float(pe.get('effective_throat_max_mm', 0)))}")
-                pc4.metric("Uç Yüz Limiti", f"≤ {us.fmt_length(float(pe.get('end_face_limit_mm', 0)))}")
-                if pe.get("pass"):
+                pc1.metric(t("analysis.split_tee_hoop", "Hoop Kalınlığı (t_hoop)"), us.fmt_length(float(pe.get('t_hoop_mm', 0))))
+                pc2.metric(t("analysis.split_tee_end_leg", "Uç Kaynak Bacağı"), f"{us.fmt_length(float(pe.get('end_fillet_leg_min_mm', 0)))}–{us.fmt_length(float(pe.get('end_fillet_leg_max_mm', 0)))}")
+                pc3.metric(t("analysis.split_tee_throat", "Etkin Boğaz"), f"{us.fmt_length(float(pe.get('effective_throat_min_mm', 0)))}–{us.fmt_length(float(pe.get('effective_throat_max_mm', 0)))}")
+                pc4.metric(t("analysis.split_tee_end_face", "Uç Yüz Limiti"), f"≤ {us.fmt_length(float(pe.get('end_face_limit_mm', 0)))}")
+                t_slv = float(st_res.get("T_sleeve_mm") or 0.0)
+                t_hp = float(pe.get("t_hoop_mm") or 0.0)
+                hoop_ok = (t_slv >= t_hp) if t_hp > 0 else True
+                if pe.get("pass") and hoop_ok:
                     st.success(f"✅ {pe.get('recommendation','')}")
                 else:
-                    st.error(f"❌ {pe.get('recommendation','')}")
+                    rec_txt = pe.get('recommendation', '')
+                    if (not hoop_ok) and pe.get("pass"):
+                        msg_pe = t(
+                            "analysis.split_tee_hoop_fail",
+                            "Manşon et kalınlığı ({t_slv}) < t_hoop ({t_hp}). {rec}",
+                            t_slv=us.fmt_length(t_slv),
+                            t_hp=us.fmt_length(t_hp),
+                            rec=rec_txt,
+                        )
+                    else:
+                        msg_pe = rec_txt
+                    st.error(f"❌ {msg_pe}")
             else:
-                st.caption("Basınç tutmayan takviye manşonu: alan yöntemi (Appendix F) uygulanır.")
+                st.caption(t("analysis.split_tee_non_pressurized_note", "Basınç tutmayan takviye manşonu: alan yöntemi (Appendix F) uygulanır."))
 
     with tab_metal:
         st.markdown("##### NACE MR0175 / ISO 15156 Ekşi Gaz ve Karbon Eşdeğeri")
@@ -728,6 +784,7 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         [
             "REINFORCING PAD",
             "WELDOLET / SOCKOLET / OLET",
+            "SOCKOLET (Socket-Weld, ≤ NPS 2)",
             "WELDING TEE (Factory)",
             "SPLIT TEE",
             "FULL ENCIRCLEMENT SLEEVE",

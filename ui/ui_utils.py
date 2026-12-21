@@ -119,29 +119,40 @@ RECOMMENDATION_I18N = {
             "Standard reinforcement designs may be used.",
         ],
     },
+    "Küçük çaplı branşman (≤ NPS 2, d/D ≤ %25): MSS SP-97 / ASME B16.11 soket kaynaklı Sockolet uygundur. Ref: 831.4.2(d), 831.4.2(k)": {
+        "desc": "Small-bore branch (<= NPS 2, d/D <= 25%): MSS SP-97 / ASME B16.11 socket-weld Sockolet is suitable. Ref: 831.4.2(d), 831.4.2(k)",
+        "assumptions": [
+            "Socket-weld outlets are normally restricted to <= NPS 2 small-bore branches.",
+            "Vibration and fatigue loads should be evaluated per Para 831.4.2(d).",
+            "Integral reinforcement qualification relies on MSS SP-97.",
+        ],
+    },
 }
 
 
 # Seçilen fitting → teknik temsil görseli (Aşama 2 form + öneri kartı geri düşüşü).
 FITTING_ASSET_MAP = {
-    "REINFORCING PAD": "assets/repad.svg",
-    "WELDOLET / SOCKOLET / OLET": "assets/weldolet.svg",
-    "WELDING TEE (Factory)": "assets/tee.svg",
-    "SPLIT TEE": "assets/split_tee.svg",
-    "FULL ENCIRCLEMENT SLEEVE": "assets/sleeve.svg",
-    "SADDLE (Half-Sleeve)": "assets/sleeve.svg",
-    "FABRICATED BRANCH (Takviyesiz)": "assets/tee.svg",
+    "REINFORCING PAD": "assets/repad.png",
+    "WELDOLET / SOCKOLET / OLET": "assets/weldolet.png",
+    "SOCKOLET (Socket-Weld, ≤ NPS 2)": "assets/sockolet.png",
+    "WELDING TEE (Factory)": "assets/tee.png",
+    "SPLIT TEE": "assets/split_tee.png",
+    "FULL ENCIRCLEMENT SLEEVE": "assets/sleeve.png",
+    "SADDLE (Half-Sleeve)": "assets/saddle.png",
+    "FABRICATED BRANCH (Takviyesiz)": "assets/fabricated_branch.png",
 }
 
 # Öneri kartı Type alanları bileşik olduğu için (ör. "WELDING TEE / PAD / WELDOLET")
 # motorun Img atamasını taklit eden öncelikli alt-dize eşlemesi.
 _FITTING_ASSET_SUBSTR = [
-    ("SPLIT TEE", "assets/split_tee.svg"),
-    ("SLEEVE", "assets/sleeve.svg"),
-    ("PAD", "assets/repad.svg"),
-    ("SOCKOLET", "assets/sockolet.svg"),
-    ("OLET", "assets/weldolet.svg"),
-    ("TEE", "assets/tee.svg"),
+    ("SPLIT TEE", "assets/split_tee.png"),
+    ("SADDLE", "assets/saddle.png"),
+    ("SLEEVE", "assets/sleeve.png"),
+    ("PAD", "assets/repad.png"),
+    ("SOCKOLET", "assets/sockolet.png"),
+    ("OLET", "assets/weldolet.png"),
+    ("TEE", "assets/tee.png"),
+    ("FABRICATED", "assets/fabricated_branch.png"),
 ]
 
 
@@ -407,3 +418,36 @@ def render_recommendation_card(rec, index):
 
                     render_material_comparisons(d_data.get("Comparison", []))
                     render_material_props(d_data.get("MaterialProps", {}))
+
+
+def build_logbook_restore_inputs(entry, defaults=None):
+    """Build a raw_entry_inputs dict from a logbook run entry, preserving technical fields."""
+    entry = entry if isinstance(entry, dict) else {}
+    defaults = defaults if isinstance(defaults, dict) else {}
+    factors = entry.get("design_factors") if isinstance(entry.get("design_factors"), dict) else {}
+    ar = entry.get("analysis_result") if isinstance(entry.get("analysis_result"), dict) else {}
+
+    def _pick(key, fallback=None):
+        if key in entry and entry[key] is not None:
+            return entry[key]
+        if key in ar and ar[key] is not None:
+            return ar[key]
+        return defaults.get(key, fallback)
+
+    out = {
+        "design_temp": entry.get("design_temp", defaults.get("design_temp")),
+        "op_type": _pick("op_type"),
+        "P_val": entry.get("pressure", defaults.get("P_val")),
+        "P_unit": entry.get("pressure_unit", defaults.get("P_unit")),
+        "F": factors.get("F", defaults.get("F")),
+        "E": factors.get("E", defaults.get("E")),
+        "T_factor": factors.get("T", defaults.get("T_factor")),
+        "CA_mm": entry.get("corrosion_allowance", defaults.get("CA_mm")),
+        "run_data": entry.get("run_fitting_data"),
+        "branch_data": entry.get("branch_fitting_data"),
+    }
+    for extra in ("branch_angle_deg", "mill_tol_percent", "thickness_basis"):
+        val = _pick(extra)
+        if val is not None:
+            out[extra] = val
+    return out
