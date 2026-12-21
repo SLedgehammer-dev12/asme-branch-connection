@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version tag (e.g. v3.8.0)"
+        description: "Release version tag (e.g. v3.8.1)"
         required: true
-        default: "v3.8.0"
+        default: "v3.8.1"
 
 permissions:
   contents: read
@@ -71,7 +71,7 @@ jobs:
         run: |
           $ver = $env:REF_NAME
           if (-not $ver -or -not ($ver -like 'v*')) { $ver = $env:INPUT_VERSION }
-          if (-not $ver) { $ver = 'v3.8.0' }
+          if (-not $ver) { $ver = 'v3.8.1' }
           if ($ver -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$') {
             throw "Invalid release tag: $ver"
           }
@@ -136,7 +136,7 @@ jobs:
             VER="$INPUT_VERSION"
           fi
           if [[ -z "$VER" ]]; then
-            VER="v3.8.0"
+            VER="v3.8.1"
           fi
           if [[ ! "$VER" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $VER" >&2
@@ -250,7 +250,7 @@ jobs:
             TAG="$INPUT_VERSION"
           fi
           if [[ -z "$TAG" ]]; then
-            TAG="v3.8.0"
+            TAG="v3.8.1"
           fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $TAG" >&2
@@ -278,7 +278,7 @@ jobs:
             TAG="$INPUT_VERSION"
           fi
           if [[ -z "$TAG" ]]; then
-            TAG="v3.8.0"
+            TAG="v3.8.1"
           fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$ ]]; then
             echo "Invalid release tag: $TAG" >&2

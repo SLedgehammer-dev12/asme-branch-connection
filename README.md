@@ -1,4 +1,4 @@
-# ASME B31.8 Pipeline Designer V3.8.0
+# ASME B31.8 Pipeline Designer V3.8.1
 
 ASME B31.8-2025 standardına göre branch connection tasarımı, alan telafisi (Area Replacement) ve fitting seçimi için expert-assist aracı.
 
@@ -61,7 +61,7 @@ report_pdf.py          → PDF hesap föyü üreticisi (ReportLab)
 fitting_database.py    → NPS/OD, schedule, malzeme, fitting boyut verileri
 ui/                    → Streamlit UI bileşenleri
 data/                  → JSON veri dosyaları (NPS, schedule, malzeme katalogları)
-tests/                 → Pytest testleri (614 test)
+tests/                 → Pytest testleri (691 test)
 reporting/             → Raporlama katmanı (HTML + PDF üreticileri)
 i18n.py                → Türkçe/İngilizce dil desteği (locales/*.json)
 cad_svg.py             → Bağımlılıksız 2D kesit şeması (SVG + PDF vektör)
@@ -72,7 +72,8 @@ docs/                  → Geliştirme dökümanları
 
 ## Sürüm Geçmişi
 
-- **Geliştirme dalı** (2026-10-23): Normatif düzeltmeler (hidrotest 1.25/1.50, SIF d/D çarpanı kaldırıldı, DM kloz zincirleri), Step 1/2/3 state sınırı, figür/rapor cache, TR/EN i18n, imperial girişler, güvenlik sertleştirmesi, NaN/zero guard'ları, test sertleştirmesi (614 test)
+- **v3.8.1** (2026-12-21): Motor & standart düzeltmeleri (kesirli NPS `2 1/2`/`3 1/2`, açılı Split Tee `d_opening`, Hot Tap `E_h` & `P_safe`, NACE sertlik kontrolü, `overall_pass`, RMS hidrotest & akış uyarıları), UI/Imperial birim ve Step 3 `analysis_eng_kwargs` veri akışı düzeltmeleri, atomik logbook & PyInstaller paketleme sertleştirmesi, ölü kod/asset temizliği ve 691 testlik genişletilmiş E2E paketi
+- **Geliştirme dalı** (2026-10-23): Normatif düzeltmeler (hidrotest 1.25/1.50, SIF d/D çarpanı kaldırıldı, DM kloz zincirleri), Step 1/2/3 state sınırı, figür/rapor cache, TR/EN i18n, imperial girişler, güvenlik sertleştirmesi, NaN/zero guard'ları, test sertleştirmesi (691 test)
 - **v3.8.0** (2026-09-22): Mimari — HTML/PDF raporlama katmanı `reporting/` paketine taşındı (engine bağımsız), Türkçe/İngilizce i18n (`locales/*.json` + sidebar dil seçici)
 - **v3.7.0** (2026-09-22): Tema seçici (Açık/Koyu/Sistem + vurgu rengi), Fig. I-1.1-3 Note 1 uyarınca tam kuşatma A1=0, Para 831.4.1(l) 85° kuralı, MSS SP-97 d/D>0.5 muafiyet düşürme, gerçek birim sistemi (imperial) entegrasyonu, step-3 sonuç ekranı, tekil rapor metadata kartı, 2D fitting profili + ölçü okları, raporlara SVG/vektör kesit gömme
 - **v3.6.1** (2026-09-22): Güncelleme kontrolü (GitHub Releases, sürüm tek kaynağı `version.py`, opt-out), `L_eff = min(L₁,L₂)` alan zonu düzeltmesi, A1/A2/A3/A4 sayısal hesap detayları (UI + HTML + PDF), PDF Türkçe font desteği

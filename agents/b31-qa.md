@@ -35,7 +35,7 @@ TEST FILE MAP:
 - `test_logbook.py` — logbook: add/merge/clear/export operations (4 tests)
 - `test_utils.py` — pure functions: classify_comparison_line, parse_wt, normalize_selected_fitting_label, evaluate fitting helpers (31 tests)
 
-Current total: 140 tests. All must pass.
+Current total: 691 tests. All must pass.
 
 REGRESSION PREVENTION:
 - When a bug is found, first write a test that FAILS, then fix the code
