@@ -144,3 +144,36 @@ def test_logbook_manager_creates_parent_directories_if_nonexistent(tmp_path):
     assert manager.get_entry_count() == 0
 
 
+def test_corrupt_json_creates_backup_and_recovers(tmp_path):
+    log_path = tmp_path / "project_logbook.json"
+    log_path.write_text("{corrupt json", encoding="utf-8")
+    manager = LogbookManager(log_file=str(log_path))
+    assert manager.get_entry_count() == 0
+    assert (tmp_path / "project_logbook.json.corrupt").exists()
+
+
+def test_merge_and_import_reject_invalid_entries(tmp_path):
+    log_path = tmp_path / "project_logbook.json"
+    manager = LogbookManager(log_file=str(log_path))
+    assert manager.merge_entries([{"status": "OK"}]) is False
+    assert manager.merge_entries(None) is False
+    bad_file = tmp_path / "bad.json"
+    bad_file.write_text(json.dumps([{"status": "OK"}]), encoding="utf-8")
+    assert manager.import_from_file(str(bad_file)) is False
+    assert manager.get_entry_count() == 0
+
+
+def test_get_recent_runs_zero_and_bare_export(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manager = LogbookManager(log_file=str(tmp_path / "lb.json"))
+    manager.add_run(
+        design_temp=20.0, pressure=2.0, pressure_unit="MPa",
+        design_factors={"F": 0.72, "E": 1.0, "T": 1.0}, corrosion_allowance=1.0,
+        run_fitting_data={}, branch_fitting_data={}, analysis_result={}, status="OK",
+    )
+    assert manager.get_recent_runs(limit=0) == []
+    assert manager.export_to_file("bare_export.json") is True
+    assert (tmp_path / "bare_export.json").exists()
+
+
+

@@ -4,7 +4,6 @@
 # =============================================================================
 import sys
 import os
-import subprocess
 import socket
 import webbrowser
 import time
@@ -19,7 +18,7 @@ logging.basicConfig(level=logging.INFO, format='[%(levelname)s] %(name)s: %(mess
 def get_free_port():
     """Bos bir port bulur."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('', 0))
+        s.bind(('127.0.0.1', 0))
         return s.getsockname()[1]
 
 

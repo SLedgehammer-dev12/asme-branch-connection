@@ -190,7 +190,7 @@ class TestCache:
             def __exit__(self, *a):
                 return False
 
-            def read(self):
+            def read(self, n=-1):
                 return b'{"tag_name": "v9.9.9", "assets": []}'
 
         def _fake_urlopen(req, timeout=0, context=None):
@@ -204,3 +204,13 @@ class TestCache:
         uc.clear_cache()
         uc.fetch_latest_release(use_cache=True)
         assert calls["n"] == 2
+
+    def test_non_dict_payload_returns_error(self, monkeypatch):
+        monkeypatch.setattr(uc, "fetch_latest_release", lambda **kw: ["unexpected"])
+        res = uc.check_for_update("3.8.0")
+        assert res["status"] == "error"
+
+    def test_untrusted_https_host_rejected(self):
+        assert uc._https_or_none("https://evil.example/installer.exe") is None
+        assert uc._https_or_none("https://objects.githubusercontent.com/pkg.exe") is not None
+

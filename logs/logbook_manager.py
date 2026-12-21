@@ -4,7 +4,11 @@ This module handles saving and loading logbook data to/from JSON files.
 """
 
 import json
+import math
 import os
+import shutil
+import sys
+import tempfile
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -22,6 +26,26 @@ from logs.logbook_structure import (
 
 # Default log file path
 DEFAULT_LOG_FILE = "logs/project_logbook.json"
+
+
+def _is_valid_entry(entry: Any) -> bool:
+    """Validate minimal logbook entry schema to prevent UI crashes on corrupt imports."""
+    if not isinstance(entry, dict):
+        return False
+    ts = entry.get("timestamp")
+    status = entry.get("status")
+    if not isinstance(ts, str) or len(ts) < 10 or not isinstance(status, str) or not status:
+        return False
+    for num_key in ("pressure", "design_temp"):
+        val = entry.get(num_key)
+        if isinstance(val, bool):
+            return False
+        try:
+            if not math.isfinite(float(val)):
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
 
 class LogbookManager:
     """
@@ -43,8 +67,15 @@ class LogbookManager:
     def _resolve_log_path(self, path: str) -> str:
         """
         Resolves a safe writable path for the logbook.
-        Falls back to user home directory if local directory is not writable.
+        In frozen PyInstaller builds, defaults to user home so history persists outside temp dirs.
         """
+        if getattr(sys, "frozen", False) and path == DEFAULT_LOG_FILE:
+            user_dir = os.path.expanduser("~/.asme_pipeline_designer")
+            try:
+                os.makedirs(user_dir, exist_ok=True)
+                return os.path.join(user_dir, "project_logbook.json")
+            except OSError:
+                return path
         try:
             abs_path = os.path.abspath(path)
             log_dir = os.path.dirname(abs_path)
@@ -72,29 +103,53 @@ class LogbookManager:
     def _load_logbook(self) -> None:
         """
         Load the logbook from the JSON file safely.
+        Backs up corrupt JSON files to `.corrupt` before resetting.
         """
         if os.path.exists(self.log_file):
             try:
                 with open(self.log_file, 'r', encoding='utf-8') as f:
-                    self.logbook = json.load(f)
-            except (json.JSONDecodeError, OSError, IOError) as e:
+                    loaded = json.load(f)
+                if not isinstance(loaded, dict) or not isinstance(loaded.get("run_history"), list):
+                    raise ValueError("Invalid logbook JSON schema")
+                loaded["run_history"] = [e for e in loaded["run_history"] if _is_valid_entry(e)]
+                loaded["total_runs"] = len(loaded["run_history"])
+                self.logbook = loaded
+            except (json.JSONDecodeError, ValueError, OSError, IOError) as e:
                 logger.warning("Could not parse logbook from %s: %s. Initializing empty.", self.log_file, e)
+                if isinstance(e, (json.JSONDecodeError, ValueError)):
+                    try:
+                        shutil.copy2(self.log_file, f"{self.log_file}.corrupt")
+                    except OSError:
+                        pass
                 self.logbook = get_empty_logbook()
         else:
             self.logbook = get_empty_logbook()
-    
+
     def _save_logbook(self) -> None:
         """
-        Save the logbook to the JSON file safely.
+        Save the logbook atomically via temp file + fsync + os.replace.
         """
         if self.logbook is not None:
+            tmp_path = None
             try:
-                log_dir = os.path.dirname(os.path.abspath(self.log_file))
-                if log_dir:
-                    os.makedirs(log_dir, exist_ok=True)
-                with open(self.log_file, 'w', encoding='utf-8') as f:
-                    json.dump(self.logbook, f, indent=2, ensure_ascii=False)
-            except (OSError, IOError, PermissionError) as e:
+                payload = json.dumps(self.logbook, indent=2, ensure_ascii=False)
+                abs_target = os.path.abspath(self.log_file)
+                log_dir = os.path.dirname(abs_target) or "."
+                os.makedirs(log_dir, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    "w", dir=log_dir, delete=False, encoding="utf-8", prefix=".logbook_", suffix=".tmp"
+                ) as tmp:
+                    tmp_path = tmp.name
+                    tmp.write(payload)
+                    tmp.flush()
+                    os.fsync(tmp.fileno())
+                os.replace(tmp_path, abs_target)
+            except (OSError, IOError, PermissionError, TypeError, ValueError) as e:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
                 logger.warning("Notice: Logbook file could not be persisted to disk (%s): %s", self.log_file, e)
     
     def load(self) -> Logbook:
@@ -135,8 +190,10 @@ class LogbookManager:
         Returns:
             The newly created log entry
         """
-        if self.logbook is None:
+        if os.path.exists(self.log_file):
             self._load_logbook()
+        elif self.logbook is None:
+            self.logbook = get_empty_logbook()
         entry = create_log_entry(
             design_temp=design_temp,
             pressure=pressure,
@@ -175,7 +232,8 @@ class LogbookManager:
         """
         if self.logbook is None:
             self._load_logbook()
-        
+        if limit is None or limit <= 0:
+            return []
         recent = self.logbook["run_history"][-limit:] if self.logbook["run_history"] else []
         return recent
     
@@ -225,29 +283,31 @@ class LogbookManager:
             bool: True if exported successfully.
         """
         try:
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            parent = os.path.dirname(output_path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            payload = json.dumps(self.logbook, indent=2, ensure_ascii=False)
             with open(output_path, 'w', encoding='utf-8') as f:
-                json.dump(self.logbook, f, indent=2, ensure_ascii=False)
+                f.write(payload)
             return True
-        except IOError as e:
+        except (OSError, TypeError, ValueError) as e:
             logger.error("Error exporting logbook: %s", e)
             return False
 
     def merge_entries(self, entries: List[LogEntry]) -> bool:
         """
-        Merge a list of imported entries into the current logbook.
-
-        Args:
-            entries: List of log entries to append.
-
-        Returns:
-            bool: True if entries were merged successfully.
+        Merge a list of validated imported entries into the current logbook.
         """
         if not isinstance(entries, list):
             return False
-        if self.logbook is None:
+        valid_entries = [e for e in entries if _is_valid_entry(e)]
+        if not valid_entries and entries:
+            return False
+        if os.path.exists(self.log_file):
             self._load_logbook()
-        self.logbook["run_history"].extend(entries)
+        elif self.logbook is None:
+            self.logbook = get_empty_logbook()
+        self.logbook["run_history"].extend(valid_entries)
         self.logbook["total_runs"] = len(self.logbook["run_history"])
         self.logbook["last_updated"] = datetime.now().isoformat()
         self._save_logbook()
@@ -255,33 +315,22 @@ class LogbookManager:
 
     def import_from_file(self, input_path: str) -> bool:
         """
-        Import logbook data from a JSON file.
-        
-        Args:
-            input_path: Path to the input JSON file
-        
-        Returns:
-            True if import was successful, False otherwise
+        Import logbook data from a JSON file with schema validation.
         """
         if not os.path.exists(input_path):
             logger.error("File not found: %s", input_path)
             return False
-        
+
         try:
             with open(input_path, 'r', encoding='utf-8') as f:
                 imported_data = json.load(f)
-            
-            # Merge with existing logbook
-            if self.logbook is None:
-                self.logbook = imported_data
+            if isinstance(imported_data, dict) and isinstance(imported_data.get("run_history"), list):
+                entries = imported_data["run_history"]
+            elif isinstance(imported_data, list):
+                entries = imported_data
             else:
-                # Append imported entries
-                self.logbook["run_history"].extend(imported_data.get("run_history", []))
-                self.logbook["total_runs"] = len(self.logbook["run_history"])
-                self.logbook["last_updated"] = datetime.now().isoformat()
-            
-            self._save_logbook()
-            return True
-        except (json.JSONDecodeError, IOError) as e:
+                return False
+            return self.merge_entries(entries)
+        except (json.JSONDecodeError, OSError) as e:
             logger.error("Error importing logbook: %s", e)
             return False

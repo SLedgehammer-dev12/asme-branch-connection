@@ -16,39 +16,13 @@ import argparse
 import os
 import sys
 
-import PyInstaller.__main__
 import streamlit
 
 from version import __version__
 
-# --- Argumanlar -------------------------------------------------------------
-_parser = argparse.ArgumentParser(description="ASME B31.8 Designer paketleyici")
-_parser.add_argument(
-    "--mode",
-    choices=["onefile", "onedir"],
-    default="onefile",
-    help="onefile: tek dosya cikti | onedir: klasor cikti (AV dostu)",
-)
-_args, _unknown = _parser.parse_known_args()
-
-MODE = _args.mode
-IS_WIN = sys.platform.startswith("win")
-
-# Streamlit paket yolunu bul
-streamlit_path = os.path.dirname(streamlit.__file__)
-
-# Proje dizini
-project_dir = os.path.dirname(os.path.abspath(__file__))
-
-# Data separator for PyInstaller (: on macOS/Linux, ; on Windows)
-sep = ";" if IS_WIN else ":"
-
-icon_path = os.path.join(project_dir, "assets", "app_icon.ico" if IS_WIN else "app_icon.png")
-version_file = os.path.join(project_dir, "file_version_info.txt")
-manifest_path = os.path.join(project_dir, "assets", "app.manifest")
-
 APP_BASE_NAME = "ASME_Branch_Connection_V3"
-build_name = APP_BASE_NAME if MODE == "onefile" else f"{APP_BASE_NAME}_onedir"
+project_dir = os.path.dirname(os.path.abspath(__file__))
+version_file = os.path.join(project_dir, "file_version_info.txt")
 
 
 def _write_version_info_file() -> str:
@@ -99,92 +73,123 @@ VSVersionInfo(
     return version_file
 
 
-print(f"Platform: {sys.platform}")
-print(f"Mod: {MODE} (cikti adi: {build_name})")
-print(f"Surum: {__version__}")
-print(f"Streamlit yolu: {streamlit_path}")
-print("PyInstaller derlemesi baslatiliyor (Antivirus/Antimalware dostu, no-UPX, temiz imza)...")
+def build_pyinstaller_args(mode: str = "onefile", is_win: bool = None) -> list:
+    """Build the PyInstaller CLI argument list without executing a build."""
+    if is_win is None:
+        is_win = sys.platform.startswith("win")
+    streamlit_path = os.path.dirname(streamlit.__file__)
+    sep = ";" if is_win else ":"
+    icon_path = os.path.join(project_dir, "assets", "app_icon.ico" if is_win else "app_icon.png")
+    manifest_path = os.path.join(project_dir, "assets", "app.manifest")
+    build_name = APP_BASE_NAME if mode == "onefile" else f"{APP_BASE_NAME}_onedir"
 
-pyinstaller_args = [
-    "launcher.py",
-    f"--name={build_name}",
-    "--onefile" if MODE == "onefile" else "--onedir",
-    "--windowed",
-    f"--add-data={streamlit_path}{sep}streamlit",
-    f"--add-data=app.py{sep}.",
-    f"--add-data=engine.py{sep}.",
-    f"--add-data=engine_math.py{sep}.",
-    f"--add-data=engine_contracts.py{sep}.",
-    f"--add-data=units.py{sep}.",
-    f"--add-data=report_pdf.py{sep}.",
-    f"--add-data=reporting{sep}reporting",
-    f"--add-data=version.py{sep}.",
-    f"--add-data=update_checker.py{sep}.",
-    f"--add-data=cad_svg.py{sep}.",
-    f"--add-data=i18n.py{sep}.",
-    f"--add-data=locales{sep}locales",
-    f"--add-data=fitting_database.py{sep}.",
-    f"--add-data=assets{sep}assets",
-    f"--add-data=logs{sep}logs",
-    f"--add-data=data{sep}data",
-    f"--add-data=ui{sep}ui",
-    f"--add-data=.streamlit{sep}.streamlit",
-    f"--icon={icon_path}",
-    "--hidden-import=streamlit",
-    "--hidden-import=engine",
-    "--hidden-import=engine_math",
-    "--hidden-import=engine_contracts",
-    "--hidden-import=units",
-    "--hidden-import=report_pdf",
-    "--hidden-import=reporting",
-    "--hidden-import=reporting.html",
-    "--hidden-import=reporting.pdf",
-    "--hidden-import=version",
-    "--hidden-import=update_checker",
-    "--hidden-import=cad_svg",
-    "--hidden-import=i18n",
-    "--hidden-import=certifi",
-    "--hidden-import=reportlab",
-    "--hidden-import=reportlab.platypus",
-    "--hidden-import=reportlab.lib.pagesizes",
-    "--hidden-import=fitting_database",
-    "--hidden-import=altair",
-    "--hidden-import=pandas",
-    "--hidden-import=plotly",
-    "--hidden-import=plotly.graph_objects",
-    "--hidden-import=plotly.express",
-    "--hidden-import=logs.logbook_manager",
-    "--hidden-import=ui.ui_decision_matrix",
-    "--hidden-import=ui.ui_recommendations",
-    "--hidden-import=ui.ui_analysis",
-    "--hidden-import=ui.ui_diagram",
-    "--hidden-import=ui.ui_diagram_3d",
-    "--hidden-import=ui.ui_inputs",
-    "--hidden-import=ui.ui_utils",
-    "--hidden-import=ui.ui_update",
-    "--hidden-import=ui.theme",
-    "--copy-metadata=streamlit",
-    "--copy-metadata=plotly",
-    "--noupx",  # Antivirus false positive onleyici
-    "--clean",
-    "--noconfirm",
-    "--log-level=INFO",
-]
+    args = [
+        "launcher.py",
+        f"--name={build_name}",
+        "--onefile" if mode == "onefile" else "--onedir",
+        "--windowed",
+        f"--add-data={streamlit_path}{sep}streamlit",
+        f"--add-data=app.py{sep}.",
+        f"--add-data=engine.py{sep}.",
+        f"--add-data=engine_math.py{sep}.",
+        f"--add-data=engine_contracts.py{sep}.",
+        f"--add-data=units.py{sep}.",
+        f"--add-data=report_pdf.py{sep}.",
+        f"--add-data=reporting{sep}reporting",
+        f"--add-data=version.py{sep}.",
+        f"--add-data=update_checker.py{sep}.",
+        f"--add-data=cad_svg.py{sep}.",
+        f"--add-data=i18n.py{sep}.",
+        f"--add-data=locales{sep}locales",
+        f"--add-data=fitting_database.py{sep}.",
+        f"--add-data=assets{sep}assets",
+        f"--add-data=logs/__init__.py{sep}logs",
+        f"--add-data=logs/logbook_manager.py{sep}logs",
+        f"--add-data=logs/logbook_structure.py{sep}logs",
+        f"--add-data=data{sep}data",
+        f"--add-data=ui{sep}ui",
+        f"--add-data=.streamlit{sep}.streamlit",
+        f"--icon={icon_path}",
+        "--hidden-import=streamlit",
+        "--hidden-import=streamlit.components.v1",
+        "--hidden-import=engine",
+        "--hidden-import=engine_math",
+        "--hidden-import=engine_contracts",
+        "--hidden-import=units",
+        "--hidden-import=report_pdf",
+        "--hidden-import=reporting",
+        "--hidden-import=reporting.html",
+        "--hidden-import=reporting.pdf",
+        "--hidden-import=version",
+        "--hidden-import=update_checker",
+        "--hidden-import=cad_svg",
+        "--hidden-import=i18n",
+        "--hidden-import=certifi",
+        "--hidden-import=reportlab",
+        "--hidden-import=reportlab.platypus",
+        "--hidden-import=reportlab.lib.pagesizes",
+        "--hidden-import=reportlab.graphics.shapes",
+        "--hidden-import=reportlab.pdfbase.ttfonts",
+        "--hidden-import=fitting_database",
+        "--hidden-import=plotly",
+        "--hidden-import=plotly.graph_objects",
+        "--hidden-import=logs.logbook_manager",
+        "--hidden-import=logs.logbook_structure",
+        "--hidden-import=ui.ui_decision_matrix",
+        "--hidden-import=ui.ui_recommendations",
+        "--hidden-import=ui.ui_analysis",
+        "--hidden-import=ui.ui_2d_section",
+        "--hidden-import=ui.ui_3d_viewer",
+        "--hidden-import=ui.ui_inputs",
+        "--hidden-import=ui.ui_utils",
+        "--hidden-import=ui.ui_update",
+        "--hidden-import=ui.theme",
+        "--copy-metadata=streamlit",
+        "--copy-metadata=plotly",
+        "--noupx",  # Antivirus false positive onleyici
+        "--clean",
+        "--noconfirm",
+        "--log-level=INFO",
+    ]
+    if is_win:
+        gen_version_file = _write_version_info_file()
+        args.append(f"--version-file={gen_version_file}")
+        if os.path.exists(manifest_path):
+            args.append(f"--manifest={manifest_path}")
+        else:
+            print("UYARI: assets/app.manifest bulunamadi, manifest eklenmedi.")
+    return args
 
-if IS_WIN:
-    # Surum bilgisi: version.py'den otomatik uretilir (elle senkron gerekmez)
-    gen_version_file = _write_version_info_file()
-    pyinstaller_args.append(f"--version-file={gen_version_file}")
-    # Uygulama manifesti: AV heuristiklerini ve UAC davranisini netlestirir
-    if os.path.exists(manifest_path):
-        pyinstaller_args.append(f"--manifest={manifest_path}")
+
+def main():
+    import PyInstaller.__main__
+
+    parser = argparse.ArgumentParser(description="ASME B31.8 Designer paketleyici")
+    parser.add_argument(
+        "--mode",
+        choices=["onefile", "onedir"],
+        default="onefile",
+        help="onefile: tek dosya cikti | onedir: klasor cikti (AV dostu)",
+    )
+    args, _ = parser.parse_known_args()
+    mode = args.mode
+    build_name = APP_BASE_NAME if mode == "onefile" else f"{APP_BASE_NAME}_onedir"
+    streamlit_path = os.path.dirname(streamlit.__file__)
+
+    print(f"Platform: {sys.platform}")
+    print(f"Mod: {mode} (cikti adi: {build_name})")
+    print(f"Surum: {__version__}")
+    print(f"Streamlit yolu: {streamlit_path}")
+    print("PyInstaller derlemesi baslatiliyor (Antivirus/Antimalware dostu, no-UPX, temiz imza)...")
+
+    PyInstaller.__main__.run(build_pyinstaller_args(mode=mode))
+
+    print(f"Derleme tamamlandi ({mode}). Cikti dosyasi 'dist' klasorundedir.")
+    if mode == "onedir":
+        print(f"  -> dist/{build_name}/{build_name}.exe (Windows) veya dist/{build_name}/ (macOS/Linux)")
     else:
-        print("UYARI: assets/app.manifest bulunamadi, manifest eklenmedi.")
+        print(f"  -> dist/{build_name}.exe (Windows) veya dist/{build_name} (macOS/Linux)")
 
-PyInstaller.__main__.run(pyinstaller_args)
 
-print(f"Derleme tamamlandi ({MODE}). Cikti dosyasi 'dist' klasorundedir.")
-if MODE == "onedir":
-    print(f"  -> dist/{build_name}/{build_name}.exe (Windows) veya dist/{build_name}/ (macOS/Linux)")
-else:
-    print(f"  -> dist/{build_name}.exe (Windows) veya dist/{build_name} (macOS/Linux)")
+if __name__ == "__main__":
+    main()

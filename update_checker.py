@@ -15,6 +15,7 @@ import platform
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -159,7 +160,11 @@ def fetch_latest_release(
         },
     )
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:  # noqa: S310 (sabit HTTPS URL)
-        payload = json.loads(resp.read().decode("utf-8"))
+        final_url = resp.geturl() if hasattr(resp, "geturl") else url
+        if final_url and not _https_or_none(final_url, allow_api=True):
+            raise ValueError(f"Untrusted redirect target: {final_url}")
+        raw = resp.read(1_048_576)
+        payload = json.loads(raw.decode("utf-8"))
 
     if use_cache:
         _CACHE["ts"] = now
@@ -180,11 +185,28 @@ def _error_result(current_version: str, message: str) -> Dict[str, Any]:
     }
 
 
-def _https_or_none(url: Any) -> Optional[str]:
-    """Yalnızca güvenli HTTPS URL'lerine izin verir; diğer tüm değerler için None."""
-    if isinstance(url, str) and url.startswith("https://"):
-        return url
-    return None
+_ALLOWED_RELEASE_HOSTS = frozenset({
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+})
+
+
+def _https_or_none(url: Any, allow_api: bool = False) -> Optional[str]:
+    """Yalnızca güvenilir GitHub HTTPS URL'lerine izin verir; diğer tüm değerler için None."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return None
+    if parsed.scheme != "https":
+        return None
+    host = (parsed.hostname or "").lower()
+    allowed = _ALLOWED_RELEASE_HOSTS | ({"api.github.com"} if allow_api else set())
+    if host not in allowed:
+        return None
+    return url
 
 
 def check_for_update(
@@ -204,18 +226,21 @@ def check_for_update(
     """
     try:
         payload = fetch_latest_release(slug=slug, timeout=timeout, use_cache=use_cache)
+        if not isinstance(payload, dict):
+            return _error_result(current_version, "Geçersiz API yanıtı")
+        latest_tag = payload.get("tag_name") or payload.get("name") or ""
+        latest_ver = _parse_semver(latest_tag)
+        if latest_ver is None:
+            return _error_result(current_version, "Sürüm etiketi okunamadı")
+
+        assets = payload.get("assets") or []
+        if not isinstance(assets, list):
+            assets = []
+        asset = select_platform_asset(assets)
     except urllib.error.HTTPError as exc:  # noqa: PERF203
         return _error_result(current_version, f"HTTP {exc.code}")
     except Exception as exc:  # ağ/timeout/parse — sessiz düşüş
         return _error_result(current_version, f"{type(exc).__name__}: {exc}")
-
-    latest_tag = payload.get("tag_name") or payload.get("name") or ""
-    latest_ver = _parse_semver(latest_tag)
-    if latest_ver is None:
-        return _error_result(current_version, "Sürüm etiketi okunamadı")
-
-    assets = payload.get("assets") or []
-    asset = select_platform_asset(assets)
 
     result = {
         "status": "update_available" if compare_versions(latest_tag, current_version) > 0 else "up_to_date",

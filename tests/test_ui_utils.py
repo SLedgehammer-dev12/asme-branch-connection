@@ -205,3 +205,15 @@ class TestValidInputRoundTrip:
         sanitized, errors = validate_saved_inputs(data)
         assert errors == []
         assert sanitized == data
+
+    def test_out_of_range_and_invalid_enum_rejected(self):
+        sanitized, errors = validate_saved_inputs({
+            "branch_angle_deg": 5.0,
+            "op_type": "InvalidOp",
+            "T_factor": True,
+        })
+        assert "branch_angle_deg" not in sanitized
+        assert "op_type" not in sanitized
+        assert "T_factor" not in sanitized
+        assert len(errors) == 3
+
