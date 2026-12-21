@@ -1,10 +1,13 @@
 """Headless smoke tests for the Streamlit app (no browser required)."""
 
+from pathlib import Path
 from streamlit.testing.v1 import AppTest
+
+APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
 def _run_app():
-    at = AppTest.from_file("app.py", default_timeout=60)
+    at = AppTest.from_file(APP_PATH, default_timeout=60)
     at.run()
     return at
 
@@ -64,7 +67,7 @@ def test_english_mode_switches_without_exception():
 
 def test_saved_inputs_restore_technical_values_and_pipe_selectboxes():
     """Saved-input pre-apply seeds technical widgets + pipe selectboxes before render."""
-    at = AppTest.from_file("app.py", default_timeout=60)
+    at = AppTest.from_file(APP_PATH, default_timeout=60)
     at.session_state["saved_inputs"] = {
         "P_val": 90.0,
         "P_unit": "Barg",

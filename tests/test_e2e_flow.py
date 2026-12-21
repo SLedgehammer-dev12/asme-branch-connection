@@ -1,10 +1,13 @@
 """End-to-end UI flow tests using Streamlit AppTest (no browser)."""
 
+from pathlib import Path
 from streamlit.testing.v1 import AppTest
+
+APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
 def _run():
-    return AppTest.from_file("app.py", default_timeout=120).run()
+    return AppTest.from_file(APP_PATH, default_timeout=120).run()
 
 
 def _click_label(at, fragments):
@@ -39,7 +42,7 @@ def test_full_flow_renders_results_executive_summary():
 
 
 def test_english_full_flow_renders_results():
-    at = AppTest.from_file("app.py", default_timeout=120)
+    at = AppTest.from_file(APP_PATH, default_timeout=120)
     at.session_state["lang"] = "en"
     at.run()
     assert not at.exception
@@ -73,7 +76,7 @@ def test_bottom_bar_contains_anchor_links_and_reset():
 
 def test_reset_query_param_clears_results():
     """?reset=1 clears calculation state and does not raise."""
-    at = AppTest.from_file("app.py", default_timeout=120)
+    at = AppTest.from_file(APP_PATH, default_timeout=120)
     at.session_state["dm_results"] = {"status": "OK", "Recommendations": []}
     at.session_state["analysis_results"] = {"status": "OK"}
     at.session_state["run_data"] = {

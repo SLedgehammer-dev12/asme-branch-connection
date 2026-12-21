@@ -1,7 +1,10 @@
 """Tests for settings-selectable UI modes (Wizard, Live CAD Studio, Field / Tablet)."""
 
+from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
+
+APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 from ui.ui_modes import build_field_safety_summary, compute_live_studio_preview
 
@@ -57,7 +60,7 @@ def test_build_field_safety_summary_hot_tap_and_normal():
 
 @pytest.mark.parametrize("mode", ["wizard", "studio", "field"])
 def test_ui_modes_render_without_exception(mode):
-    at = AppTest.from_file("app.py", default_timeout=60)
+    at = AppTest.from_file(APP_PATH, default_timeout=60)
     at.session_state["ui_layout_mode"] = mode
     at.run()
     assert not at.exception
