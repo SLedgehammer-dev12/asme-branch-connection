@@ -25,10 +25,9 @@ import fitting_database as db
 from ui.ui_update import render_update_section
 from ui.theme import apply_theme, render_theme_selector, get_ui_mode
 from ui.ui_modes import (
-    render_cockpit_mode,
-    render_field_mode,
-    render_studio_mode,
-    render_wizard_mode,
+    render_guided_mode,
+    render_sheet_mode,
+    render_workbench_mode,
 )
 from logs.logbook_manager import LogbookManager
 
@@ -189,11 +188,16 @@ st.set_page_config(
     page_icon=icon_file if os.path.exists(icon_file) else "⚡",
 )
 
-st.title(APP_TITLE)
-st.markdown(t("app.standard_line"))
+# Tema ve arayüz modu (config + merkezî CSS) — içerikten önce uygulanır
+apply_theme()
+_active_ui_mode = get_ui_mode()
 
-with st.expander(t("ux5.howto_title", "ℹ️ 3 adımda kullanım ve terimler"), expanded=False):
-    st.markdown(t("ux5.howto_body", """**3 adımda kullanım**
+if _active_ui_mode == "classic":
+    st.title(APP_TITLE)
+    st.markdown(t("app.standard_line"))
+
+    with st.expander(t("ux5.howto_title", "ℹ️ 3 adımda kullanım ve terimler"), expanded=False):
+        st.markdown(t("ux5.howto_body", """**3 adımda kullanım**
 1. **Girdiler:** Ana hat/branşman boru özelliklerini, basıncı ve tasarım faktörlerini girin.
 2. **Fitting:** Karar matrisi önerilerine göre bağlantı tipini seçin; kaynak/pad ölçülerini girin.
 3. **Sonuçlar:** Alan telafisi ve güvenlik kontrollerini okuyun; HTML/PDF raporu indirin.
@@ -206,10 +210,6 @@ with st.expander(t("ux5.howto_title", "ℹ️ 3 adımda kullanım ve terimler"),
 - **SIF:** Gerilme yoğunlaşma faktörü.
 - **MAOP:** İzin verilen maksimum işletme basıncı.
 - **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı."""))
-
-# Tema ve arayüz modu (config + merkezî CSS) — içerikten önce uygulanır
-apply_theme()
-_active_ui_mode = get_ui_mode()
 
 
 def _render_sidebar(
@@ -530,12 +530,11 @@ if _active_ui_mode == "classic":
     )
 else:
     _mode_dispatch = {
-        "wizard": render_wizard_mode,
-        "studio": render_studio_mode,
-        "field": render_field_mode,
-        "cockpit": render_cockpit_mode,
+        "workbench": render_workbench_mode,
+        "sheet": render_sheet_mode,
+        "guided": render_guided_mode,
     }
-    _mode_fn = _mode_dispatch.get(_active_ui_mode, render_wizard_mode)
+    _mode_fn = _mode_dispatch.get(_active_ui_mode, render_guided_mode)
     tech_tuple, run_data, branch_data, d_hole_type = _mode_fn(
         render_technical_inputs, render_pipe_inputs
     )

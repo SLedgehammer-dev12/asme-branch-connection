@@ -43,13 +43,16 @@ def test_get_theme_mode_defaults_without_session(monkeypatch):
 
 
 def test_ui_modes_and_mode_specific_css(monkeypatch):
-    assert set(theme.UI_MODES.keys()) == {"classic", "wizard", "studio", "field", "cockpit"}
+    assert set(theme.UI_MODES.keys()) == {"classic", "workbench", "sheet", "guided"}
     monkeypatch.setattr(theme.st, "session_state", {}, raising=False)
     assert theme.get_ui_mode() == "classic"
-    monkeypatch.setattr(theme.st, "session_state", {"ui_layout_mode": "studio"}, raising=False)
-    assert theme.get_ui_mode() == "studio"
+    monkeypatch.setattr(theme.st, "session_state", {"ui_layout_mode": "workbench"}, raising=False)
+    assert theme.get_ui_mode() == "workbench"
+    # Eski kaldırılan modlar güvenli biçimde classic'e düşer
+    monkeypatch.setattr(theme.st, "session_state", {"ui_layout_mode": "wizard"}, raising=False)
+    assert theme.get_ui_mode() == "classic"
 
-    assert "wizard-stepper" in theme.build_css("green", "wizard")
-    assert "studio-kpi-strip" in theme.build_css("blue", "studio")
-    assert "field-gate-card" in theme.build_css("orange", "field")
-    assert "cockpit-topbar" in theme.build_css("blue", "cockpit")
+    for mode in ("workbench", "sheet", "guided"):
+        css = theme.build_css("blue", mode)
+        assert "ux-topbar" in css
+        assert "ux-badge" in css

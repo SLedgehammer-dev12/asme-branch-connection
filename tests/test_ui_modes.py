@@ -1,12 +1,12 @@
-"""Tests for settings-selectable UI modes (Wizard, Live CAD Studio, Field / Tablet)."""
+"""Tests for settings-selectable UI architectures (CAD Workbench, Engineering Sheet, Guided Flow)."""
 
 from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
+from ui.ui_modes import _map_rec_to_fitting_option, compute_live_studio_preview
 
-from ui.ui_modes import build_field_safety_summary, compute_live_studio_preview
+APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 _RUN = {
     "OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 413.0,
@@ -38,38 +38,34 @@ def test_compute_live_studio_preview_for_pad_and_olet():
     assert ar_olet is not None and ar_olet["is_exempt"] is True
 
 
-def test_build_field_safety_summary_hot_tap_and_normal():
-    ar_ht, dm_ht, _ = compute_live_studio_preview(
-        P_val=150.0, P_unit="Barg", F=0.72, E=1.0, T_factor=1.0, CA_mm=1.5,
-        op_type="Hot Tap", design_temp=20.0,
-        run_data=_RUN, branch_data=_BRANCH,
-        selected_fitting="SPLIT TEE",
-        hot_tap_flow_ms=5.0, hot_tap_fluid="gas", hot_tap_d_pen_mm=2.5,
-    )
-    gate = build_field_safety_summary(ar_ht, dm_ht, _RUN, 150.0, "Barg", "Hot Tap")
-    assert gate["p_limit_label"] == "Hot Tap P_safe"
-    assert gate["level"] in ("pass", "warn", "fail")
-
-    gate_fail = build_field_safety_summary(
-        {"wt_h_net": 4.2, "overall_pass": False, "hot_tap": {"P_safe_MPa": 3.0, "t_eff_mm": 2.2, "pass": False, "derating_pct": 40.0}},
-        None, _RUN, 70.0, "Barg", "Hot Tap",
-    )
-    assert gate_fail["level"] == "fail"
-    assert gate_fail["burn_through_risk"] is True
+def test_map_rec_to_fitting_option():
+    assert _map_rec_to_fitting_option("FULL ENCIRCLEMENT SPLIT TEE") == "SPLIT TEE"
+    assert _map_rec_to_fitting_option("SOCKOLET (MSS SP-97, ≤ NPS 2)") == "SOCKOLET (Socket-Weld, ≤ NPS 2)"
+    assert _map_rec_to_fitting_option("FACTORY WELDING TEE (B16.9)") == "WELDING TEE (Factory)"
+    assert _map_rec_to_fitting_option("WELDOLET / PAD / SADDLE") == "REINFORCING PAD"
 
 
-@pytest.mark.parametrize("mode", ["wizard", "studio", "field", "cockpit"])
+@pytest.mark.parametrize("mode", ["classic", "workbench", "sheet", "guided"])
 def test_ui_modes_render_without_exception(mode):
     at = AppTest.from_file(APP_PATH, default_timeout=60)
     at.session_state["ui_layout_mode"] = mode
     at.run()
-    assert not at.exception
+    assert not at.exception, f"Exception in mode={mode}: {at.exception}"
 
-    # Step 1 button should still work in every UI mode
-    step1_btn = next(
-        (b for b in at.button if "Adım 1" in (b.label or "") or "STEP 1" in (b.label or "")),
-        None,
-    )
-    assert step1_btn is not None, f"Step 1 button missing in mode={mode}"
-    step1_btn.click().run()
+
+def test_sheet_and_guided_stage_navigation():
+    at = AppTest.from_file(APP_PATH, default_timeout=60)
+    at.session_state["ui_layout_mode"] = "sheet"
+    at.run()
     assert not at.exception
+    for btn_label in ("02 · Matris ve Fitting", "03 · Alan Telafisi & Kesit", "04 · Güvenlik & Rapor"):
+        next(b for b in at.button if btn_label in (b.label or "")).click().run()
+        assert not at.exception, f"Sheet failed on {btn_label}: {at.exception}"
+
+    at2 = AppTest.from_file(APP_PATH, default_timeout=60)
+    at2.session_state["ui_layout_mode"] = "guided"
+    at2.run()
+    assert not at2.exception
+    for btn_label in ("Uygun Fittingleri Gör", "Analizi Doğrula", "Raporlamaya Geç"):
+        next(b for b in at2.button if btn_label in (b.label or "")).click().run()
+        assert not at2.exception, f"Guided failed on {btn_label}: {at2.exception}"

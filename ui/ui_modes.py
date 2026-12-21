@@ -1,33 +1,42 @@
 """
-ASME B31.8 Pipeline Designer — Ayarlanabilir Arayüz Modları
-(`wizard`: Kılavuzlu Sihirbaz, `studio`: Canlı CAD Stüdyosu, `field`: Saha / Tablet Modu)
+ASME B31.8 Pipeline Designer — Yeni Ergonomik Arayüz Mimarileri
+(`workbench`: CAD Workbench, `sheet`: Mühendislik Hesap Defteri, `guided`: Kılavuzlu Komut Merkezi)
 
-Sorumluluk sınırı: Bu modül yalnızca mevcut motor ve UI bileşenlerini farklı
-ergonomik yerleşimlerde düzenler. Mühendislik formülleri veya kod hesaplamaları
-burada yeniden yazılmaz; tüm değerler `engine.PipelineExpertEngine` çıktılarından okunur.
+Sorumluluk sınırı: Bu modül yalnızca mevcut motor ve görselleştirme bileşenlerini
+farklı ergonomik yerleşimlerde (kademeli açılım / progressive disclosure + üst popover
+araç çubuğu) düzenler. Mühendislik formülleri veya kod hesaplamaları burada yeniden yazılmaz.
 """
 
+from datetime import datetime
 from html import escape
+import logging
+import os
+import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import streamlit as st
 
+import engine
+import fitting_database as db
 from engine import (
+    FittingMaterials,
     PipelineExpertEngine,
+    _evaluate_selected_fitting_against_recommendations,
+    compare_pipe_fitting_materials,
     convert_pressure_to_mpa,
+    evaluate_sour_service_compliance,
     propose_fitting_dimensions,
 )
-from i18n import get_language, t
+from i18n import LANGUAGE_LABELS, get_language, t
+from reporting.pdf import ReportMeta, build_pdf_report
+from ui.theme import ACCENT_LABELS, ACCENTS, THEME_OPTIONS, UI_MODE_LABELS, UI_MODES
 from ui.ui_2d_section import build_section_svg
 from ui.ui_3d_viewer import render_branch_3d
 from ui.ui_analysis import (
-    FITTING_FORM_SPEC,
+    _cached_fitting_dimensions,
     _cached_html_report,
-    _render_fitting_form,
     _safe_filename,
     get_fitting_form_spec,
-    render_analysis_results,
-    render_fitting_analysis,
     render_whatif_comparison,
 )
 from ui.ui_decision_matrix import (
@@ -39,33 +48,26 @@ from ui.ui_decision_matrix import (
     get_clause_note,
     get_fitting_details,
 )
-from ui.ui_recommendations import (
-    _dm_inputs_stale,
-    render_step1_recommendations,
-    render_step2_recommendations,
-)
 from ui.ui_utils import (
+    fitting_asset_path,
+    get_wt_options,
+    parse_wt,
     render_recommendation_card,
     render_trace_block,
     show_engine_messages,
 )
-from engine import (
-    PipelineExpertEngine,
-    _evaluate_selected_fitting_against_recommendations,
-    convert_pressure_to_mpa,
-    evaluate_sour_service_compliance,
-    propose_fitting_dimensions,
+from units import (
+    UnitSystem,
+    length_in_to_mm,
+    length_mm_to_in,
+    pressure_from_mpa,
+    pressure_to_mpa,
+    temp_c_to_f,
+    temp_f_to_c,
 )
-from reporting.pdf import ReportMeta, build_pdf_report
-import fitting_database as db
-import logging
-import os
-import tempfile
-from datetime import datetime
 from version import __version_label__
-from units import UnitSystem
 
-_PREVIEW_FITTINGS = [
+_FITTING_OPTIONS = [
     "REINFORCING PAD",
     "WELDOLET / SOCKOLET / OLET",
     "SOCKOLET (Socket-Weld, ≤ NPS 2)",
@@ -75,6 +77,28 @@ _PREVIEW_FITTINGS = [
     "SADDLE (Half-Sleeve)",
     "FABRICATED BRANCH (Takviyesiz)",
 ]
+
+
+def _map_rec_to_fitting_option(rec_type: str) -> str:
+    """Karar matrisi öneri dizesini seçilebilir fitting seçeneğine eşler."""
+    up = (rec_type or "").upper()
+    if "SPLIT TEE" in up:
+        return "SPLIT TEE"
+    if "SOCKOLET" in up:
+        return "SOCKOLET (Socket-Weld, ≤ NPS 2)"
+    if "FACTORY WELDING TEE" in up or "B16.9" in up:
+        return "WELDING TEE (Factory)"
+    if "SLEEVE" in up or "FULL ENCIRCLEMENT" in up:
+        return "FULL ENCIRCLEMENT SLEEVE"
+    if "PAD" in up:
+        return "REINFORCING PAD"
+    if "SADDLE" in up:
+        return "SADDLE (Half-Sleeve)"
+    if "WELDOLET" in up:
+        return "WELDOLET / SOCKOLET / OLET"
+    if "FABRICATED" in up:
+        return "FABRICATED BRANCH (Takviyesiz)"
+    return "REINFORCING PAD"
 
 
 def compute_live_studio_preview(
@@ -126,7 +150,6 @@ def compute_live_studio_preview(
         if not isinstance(dm_res, dict) or dm_res.get("status") == "FAIL":
             return None, dm_res, {}
 
-        # Öntanımlı ölçüler girilmemişse motor önerisinden doldur
         if (pad_props is None and spec["pad"]) or (weld_legs is None and spec["weld"] != "none"):
             prop = propose_fitting_dimensions(
                 run=run_data, branch=branch_data, dm_res=dm_res,
@@ -150,7 +173,11 @@ def compute_live_studio_preview(
                 eff_pad = {
                     "has_pad": True,
                     "T_pad": float(slv_p.get("T_recommended_mm") or pad_p.get("T_pad_min") or 10.0),
-                    "D_pad": float(slv_p.get("L_sleeve_min_mm") or pad_p.get("D_pad_min") or float(branch_data.get("OD_mm", 200.0)) * 1.6),
+                    "D_pad": float(
+                        slv_p.get("L_sleeve_min_mm")
+                        or pad_p.get("D_pad_min")
+                        or float(branch_data.get("OD_mm", 200.0)) * 1.6
+                    ),
                 }
 
         eng = PipelineExpertEngine(
@@ -169,1148 +196,1112 @@ def compute_live_studio_preview(
             "P_val": P_val, "P_unit": P_unit, "F": F, "E": E, "T_factor": T_factor,
             "CA_mm": CA_mm, "op_type": op_type, "design_temp": design_temp,
             "weld_legs": eff_weld, "pad_props": eff_pad, "fitting_smys": fitting_smys,
-            "branch_angle_deg": branch_angle_deg, "d_hole_type": d_hole_type,
+            "mill_tol_percent": mill_tol_percent, "thickness_basis": thickness_basis,
+            "branch_angle_deg": branch_angle_deg, "location_class": location_class,
+            "facility_type": facility_type, "seam_type": seam_type,
+            "hot_tap_flow_ms": hot_tap_flow_ms, "hot_tap_fluid": hot_tap_fluid,
+            "hot_tap_d_pen_mm": hot_tap_d_pen_mm,
+            "sleeve_pressure_containing": sleeve_pressure_containing,
+            "d_hole_type": d_hole_type,
         }
         return ar, dm_res, eff_kwargs
     except Exception:
         return None, None, {}
 
 
-def build_field_safety_summary(
-    ar: Optional[Dict[str, Any]],
-    dm_res: Optional[Dict[str, Any]],
-    run_data: Optional[Dict[str, Any]],
-    P_val: float,
-    P_unit: str,
-    op_type: str,
-) -> Dict[str, Any]:
-    """Saha / Tablet Güvenlik Kapısı için özet sözlük üretir (motor değerlerini okur)."""
-    p_op_mpa = float(convert_pressure_to_mpa(P_val, P_unit) or 0.0)
-    wt_h_net = float((ar or {}).get("wt_h_net") or (run_data or {}).get("WT_mm") or 0.0)
-    ht = (ar or {}).get("hot_tap") if isinstance((ar or {}).get("hot_tap"), dict) else None
-    notes: List[str] = []
-
-    if ht:
-        p_safe = float(ht.get("P_safe_MPa", 0.0) or 0.0)
-        t_eff = float(ht.get("t_eff_mm", wt_h_net) or wt_h_net)
-        burn_risk = wt_h_net < 4.8 or (ht.get("pass") is False)
-        p_limit_label = "Hot Tap P_safe"
-        p_limit_mpa = p_safe
-        if ht.get("pass") is False or (ar or {}).get("overall_pass") is False:
-            level = "fail"
-            headline = f"DURDUR / BASINÇ DÜŞÜR — P_op ({p_op_mpa:.2f} MPa) > P_safe ({p_safe:.2f} MPa)"
-        elif wt_h_net < 6.4:
-            level = "warn"
-            headline = f"KOŞULLU İZİN — İnce Et Kalınlığı ({wt_h_net:.2f} mm), Kalifiye In-Service WPS Gerekli"
-        else:
-            level = "pass"
-            headline = f"HOT TAP GÜVENLİ — P_op ({p_op_mpa:.2f} MPa) ≤ P_safe ({p_safe:.2f} MPa)"
-        notes.append(f"t_eff = {t_eff:.2f} mm | Derating = %{float(ht.get('derating_pct', 0.0) or 0.0):.1f}")
-    else:
-        p_limit_label = "Hidrotest (1.25×/MAOP)"
-        hydro = (ar or {}).get("hydrotest") if isinstance((ar or {}).get("hydrotest"), dict) else {}
-        p_limit_mpa = float(hydro.get("P_test_MPa") or p_op_mpa)
-        t_eff = wt_h_net
-        burn_risk = False
-        if not ar:
-            level = "warn"
-            headline = "Ön analiz bekleniyor — hat parametreleri girilip hesap başlatılabilir"
-        elif ar.get("overall_pass") is False or (not ar.get("is_exempt") and ar.get("Need_Reinf")):
-            level = "fail"
-            headline = "EK TAKVİYE / REVİZYON GEREKLİ — Güvenlik veya alan telafisi sağlanmadı"
-        elif ar.get("status") == "WARNING" or ar.get("branch_angle_warning"):
-            level = "warn"
-            headline = "KOŞULLU UYGUN — Mühendislik uyarılarını kontrol edin"
-        else:
-            level = "pass"
-            headline = "SAHA UYGULAMASINA UYGUN — Tüm ASME B31.8 kapıları geçti"
-
-    if ar:
-        sr = float(ar.get("Stress_Ratio", 0.0) or 0.0) * 100.0
-        notes.append(f"Gerilme Oranı = %{sr:.1f} | d/D = {float(ar.get('d_ratio', 0.0) or 0.0):.3f}")
-        if ar.get("is_exempt"):
-            notes.append("Standart ürün muafiyeti aktif (Para 831.4.2 / MSS SP-97)")
-        elif ar.get("A_req"):
-            notes.append(f"Alan Telafisi: {float(ar.get('A_avail', 0.0) or 0.0):.0f} / {float(ar.get('A_req', 0.0) or 0.0):.0f} mm²")
-
-    return {
-        "level": level,
-        "headline": headline,
-        "p_op_mpa": p_op_mpa,
-        "p_limit_mpa": p_limit_mpa,
-        "p_limit_label": p_limit_label,
-        "wt_h_net": wt_h_net,
-        "t_eff": t_eff,
-        "burn_through_risk": burn_risk,
-        "notes": notes,
-    }
-
-
-def _render_kpi_strip(
-    us: UnitSystem,
-    P_val: float,
-    P_unit: str,
-    F: float,
-    run_data: Optional[Dict[str, Any]],
-    branch_data: Optional[Dict[str, Any]],
-    ar: Optional[Dict[str, Any]],
-    dm_res: Optional[Dict[str, Any]],
-    css_class: str = "wizard-kpi-strip",
-    item_class: str = "wizard-kpi",
-    lbl_class: str = "k-lbl",
-    val_class: str = "k-val",
-) -> None:
-    """Üst mühendislik özet şeridi."""
-    p_mpa = convert_pressure_to_mpa(P_val, P_unit)
-    p_disp = f"{p_mpa:.2f} MPa" if us.is_metric else us.fmt_pressure(p_mpa)
-    d_rat = "-"
-    if run_data and branch_data and float(run_data.get("OD_mm", 0) or 0) > 0:
-        d_rat = f"{float(branch_data.get('OD_mm', 0) or 0) / float(run_data['OD_mm']):.3f}"
-    sr_disp = f"%{float(ar.get('Stress_Ratio', 0.0) or 0.0) * 100:.1f}" if ar else (
-        f"%{float(dm_res.get('Stress_Ratio', 0.0) or 0.0) * 100:.1f}" if dm_res else "-"
-    )
-    if ar:
-        if ar.get("is_exempt") and ar.get("overall_pass") is not False:
-            stat_disp = "🔵 MUAF"
-        elif ar.get("overall_pass") is False or (not ar.get("is_exempt") and ar.get("Need_Reinf")):
-            stat_disp = "🔴 KONTROL"
-        else:
-            stat_disp = "🟢 UYGUN"
-    elif dm_res:
-        stat_disp = "🟡 ADIM 2"
-    else:
-        stat_disp = "⚪ HAZIR"
-
-    items = [
-        ("Basınç (P)", p_disp),
-        ("Tasarım F", f"{F:.2f}"),
-        ("d / D Oranı", d_rat),
-        ("Gerilme (% SMYS)", sr_disp),
-        ("Durum", stat_disp),
-    ]
-    cards = "".join(
-        f'<div class="{item_class}"><div class="{lbl_class}">{escape(lbl)}</div>'
-        f'<div class="{val_class}">{escape(val)}</div></div>'
-        for lbl, val in items
-    )
-    st.markdown(f'<div class="{css_class}">{cards}</div>', unsafe_allow_html=True)
-
-
-def _collect_inputs(
-    inputs_renderer: Callable[[], Tuple[Any, ...]],
-    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
-    expanded: bool = True,
-    expander_title: Optional[str] = None,
-):
-    """Teknik + boru girdilerini tek bir katlanabilir kart içinde toplar (key'leri korur)."""
-    title = expander_title or t("modes.wizard_inputs_edit", "⚙️ Boru ve İşletme Parametreleri")
-    with st.expander(title, expanded=expanded):
-        tech_tuple = inputs_renderer()
-        st.markdown("---")
-        run_data, branch_data, d_hole_type = pipe_renderer()
-    return tech_tuple, run_data, branch_data, d_hole_type
-
-
 # ---------------------------------------------------------------------------
-# MOD 1: KILAVUZLU SİHİRBAZ (3 Adımlı Odaklanmış Akış)
+# ORTAK YARDIMCILAR: Üst Popover Araç Çubuğu + Kademeli Açılım Girdi Motoru
 # ---------------------------------------------------------------------------
-def render_wizard_mode(
-    inputs_renderer: Callable[[], Tuple[Any, ...]],
-    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
-):
-    """Kılavuzlu Sihirbaz: 3 net adım + otomatik adım ilerlemesi + üst KPI şeridi."""
-    us = UnitSystem(st.session_state.get("unit_system", "metric"))
-    if "wizard_step" not in st.session_state:
-        st.session_state.wizard_step = 1
-
-    has_dm = st.session_state.get("dm_results") is not None
-    has_ar = st.session_state.get("analysis_results") is not None
-    raw_step = st.session_state.get("step", 1)
-    if raw_step != st.session_state.get("_wiz_last_raw_step"):
-        st.session_state["_wiz_last_raw_step"] = raw_step
-        if raw_step == 3 and has_ar:
-            st.session_state.wizard_step = 3
-        elif raw_step == 2 and has_dm:
-            st.session_state.wizard_step = 2
-
-    w_step = int(st.session_state.wizard_step)
-    if w_step == 2 and not has_dm:
-        w_step = 1
-    if w_step == 3 and not has_ar:
-        w_step = 2 if has_dm else 1
-    st.session_state.wizard_step = w_step
-
-    # Görsel Stepper Başlığı
-    step_labels = [
-        ("1️⃣ Hat & İşletme Girdileri", True, has_dm),
-        ("2️⃣ Fitting, Kaynak & Takviye", has_dm, has_ar),
-        ("3️⃣ Onay, CAD & Rapor", has_ar, False),
-    ]
-    step_html = "".join(
-        f'<div class="wizard-step {"active" if (idx + 1) == w_step else ("done" if done else "")}">'
-        f'{escape(lbl)}{" ✅" if done else ""}</div>'
-        for idx, (lbl, _avail, done) in enumerate(step_labels)
-    )
-    st.markdown(f'<div class="wizard-stepper">{step_html}</div>', unsafe_allow_html=True)
-
-    c_nav1, c_nav2, c_nav3 = st.columns(3)
-    if c_nav1.button("1. Hat & İşletme", width="stretch", key="wiz_btn_1", type="primary" if w_step == 1 else "secondary"):
-        st.session_state.wizard_step = 1
-        st.rerun()
-    if c_nav2.button("2. Fitting & Kaynak", width="stretch", key="wiz_btn_2", disabled=not has_dm, type="primary" if w_step == 2 else "secondary"):
-        st.session_state.wizard_step = 2
-        st.rerun()
-    if c_nav3.button("3. Sonuç & Rapor", width="stretch", key="wiz_btn_3", disabled=not has_ar, type="primary" if w_step == 3 else "secondary"):
-        st.session_state.wizard_step = 3
-        st.rerun()
-
-    # Widget'ları tüm adımlarda canlı tutmak için her çalıştırmada render et (2/3. adımda daraltılmış)
-    tech_tuple, run_data, branch_data, d_hole_type = _collect_inputs(
-        inputs_renderer, pipe_renderer, expanded=(w_step == 1)
-    )
-    (
-        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-        facility_type, seam_type, location_class,
-        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-    ) = tech_tuple
-
-    _render_kpi_strip(
-        us, P_val, P_unit, F, run_data, branch_data,
-        st.session_state.get("analysis_results"), st.session_state.get("dm_results"),
-    )
-
-    if w_step == 1:
-        render_step1_recommendations(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            d_hole_type=d_hole_type,
-        )
-        if st.session_state.get("dm_results") is not None:
-            if st.button(t("modes.wizard_next", "Sonraki Adıma Geç →"), type="primary", width="stretch", key="wiz_next_1"):
-                st.session_state.wizard_step = 2
+def _render_top_popovers(prefix: str) -> None:
+    """Kalıcı sol menü kalabalığı olmadan Ayarlar ve Geçmiş açılır panelleri."""
+    cp1, cp2 = st.columns(2)
+    with cp1:
+        with st.popover("⚙️ Ayarlar", width="stretch"):
+            modes = list(UI_MODES.keys())
+            cur_mode = st.session_state.get("ui_layout_mode", "classic")
+            if cur_mode not in modes:
+                cur_mode = "classic"
+            new_mode = st.selectbox(
+                "Sayfa Mimarisi",
+                modes,
+                index=modes.index(cur_mode),
+                format_func=lambda k: UI_MODE_LABELS.get(k, k),
+                key=f"{prefix}_pop_ui_mode",
+            )
+            themes = list(THEME_OPTIONS.keys())
+            cur_theme = st.session_state.get("theme_mode", "system")
+            if cur_theme not in themes:
+                cur_theme = "system"
+            new_theme = st.radio(
+                "Tema",
+                themes,
+                index=themes.index(cur_theme),
+                format_func=lambda k: THEME_OPTIONS.get(k, k),
+                horizontal=True,
+                key=f"{prefix}_pop_theme_mode",
+            )
+            accents = list(ACCENTS.keys())
+            cur_acc = st.session_state.get("theme_accent", "green")
+            if cur_acc not in accents:
+                cur_acc = "green"
+            new_acc = st.selectbox(
+                "Vurgu Rengi",
+                accents,
+                index=accents.index(cur_acc),
+                format_func=lambda k: ACCENT_LABELS.get(k, k),
+                key=f"{prefix}_pop_accent",
+            )
+            cur_unit = st.session_state.get("unit_system", "metric")
+            new_unit = st.radio(
+                "Birim Sistemi",
+                ["metric", "imperial"],
+                index=0 if cur_unit == "metric" else 1,
+                format_func=lambda k: "Metrik" if k == "metric" else "Imperial",
+                horizontal=True,
+                key=f"{prefix}_pop_unit",
+            )
+            cur_lang = get_language()
+            new_lang = st.selectbox(
+                "Dil / Language",
+                ["tr", "en"],
+                index=0 if cur_lang == "tr" else 1,
+                format_func=lambda k: LANGUAGE_LABELS.get(k, k),
+                key=f"{prefix}_pop_lang",
+            )
+            changed = (
+                new_mode != cur_mode
+                or new_theme != cur_theme
+                or new_acc != cur_acc
+                or new_unit != cur_unit
+                or new_lang != cur_lang
+            )
+            if changed:
+                st.session_state["ui_layout_mode"] = new_mode
+                st.session_state["theme_mode"] = new_theme
+                st.session_state["theme_accent"] = new_acc
+                st.session_state["unit_system"] = new_unit
+                st.session_state["lang"] = new_lang
                 st.rerun()
-
-    elif w_step == 2 and has_dm:
-        dm_res = render_step2_recommendations(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-            hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-            d_hole_type=d_hole_type,
-        )
-        st.session_state.dm_results = dm_res
-        render_fitting_analysis(
-            dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
-            CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
-            run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-            hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-            d_hole_type=d_hole_type,
-        )
-        b_col1, b_col2 = st.columns(2)
-        if b_col1.button(t("modes.wizard_prev", "← Önceki Adım"), key="wiz_prev_2", width="stretch"):
-            st.session_state.wizard_step = 1
-            st.rerun()
-        if has_ar and b_col2.button(t("modes.wizard_next", "Sonraki Adıma Geç →"), key="wiz_next_2", type="primary", width="stretch"):
-            st.session_state.wizard_step = 3
-            st.rerun()
-
-    elif w_step == 3 and has_ar and has_dm:
-        if st.button(t("modes.wizard_prev", "← Önceki Adım"), key="wiz_prev_3"):
-            st.session_state.wizard_step = 2
-            st.rerun()
-        render_analysis_results(
-            st.session_state.analysis_results,
-            st.session_state.dm_results,
-            st.session_state.run_data or run_data,
-            st.session_state.branch_data or branch_data,
-            st.session_state.get("selected_fitting", ""),
-            st.session_state.get("analysis_eng_kwargs") or st.session_state.eng_kwargs or {},
-        )
-
-    return tech_tuple, run_data, branch_data, d_hole_type
+            st.caption(f"ASME B31.8-2025 · {__version_label__}")
+    with cp2:
+        with st.popover("📂 Geçmiş", width="stretch"):
+            lb = st.session_state.get("logbook")
+            if lb is not None:
+                summary = lb.get_summary()
+                st.caption(f"Toplam: **{summary['total_runs']}** · Başarı: **%{summary['success_rate']:.0f}**")
+                for e in summary.get("recent_runs", [])[:4]:
+                    st.caption(f"• {e.get('timestamp', '')[:10]} — {e.get('pressure', '')} {e.get('pressure_unit', '')} ({e.get('status', '')})")
+            else:
+                st.caption("Kayıtlı geçmiş bulunamadı.")
 
 
-# ---------------------------------------------------------------------------
-# MOD 2: CANLI CAD STÜDYOSU (Sol Kontrol Paneli + Sağ Canlı 2D/3D Stüdyo)
-# ---------------------------------------------------------------------------
-def render_studio_mode(
-    inputs_renderer: Callable[[], Tuple[Any, ...]],
-    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
-):
-    """Canlı CAD Stüdyosu: sol kontrol paneli + sağ canlı hesaplı 2D/3D görünüm."""
-    us = UnitSystem(st.session_state.get("unit_system", "metric"))
-    col_left, col_right = st.columns([0.44, 0.56], gap="large")
-
-    with col_left:
-        st.markdown('<div class="studio-panel-title">🎛️ Tasarım Kontrolleri</div>', unsafe_allow_html=True)
-        tech_tuple, run_data, branch_data, d_hole_type = _collect_inputs(
-            inputs_renderer, pipe_renderer, expanded=(st.session_state.get("dm_results") is None)
-        )
-        (
-            design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-            mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-            facility_type, seam_type, location_class,
-            hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-        ) = tech_tuple
-
-        render_step1_recommendations(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            d_hole_type=d_hole_type,
-        )
-
-        if st.session_state.get("dm_results") is not None:
-            dm_res = render_step2_recommendations(
-                P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-                op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-                mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                branch_angle_deg=branch_angle_deg, location_class=location_class,
-                facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-                d_hole_type=d_hole_type,
-            )
-            st.session_state.dm_results = dm_res
-            render_fitting_analysis(
-                dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
-                CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
-                run_data=run_data, branch_data=branch_data,
-                mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                branch_angle_deg=branch_angle_deg, location_class=location_class,
-                facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-                d_hole_type=d_hole_type,
-            )
-
-    with col_right:
-        st.markdown(f'<div class="studio-panel-title">{escape(t("modes.studio_live_title", "🖥️ Canlı Mühendislik ve CAD Önizlemesi"))}</div>', unsafe_allow_html=True)
-        cur_kwargs = st.session_state.get("current_eng_kwargs") or {}
-        if st.session_state.get("dm_results") is not None:
-            active_fitting = st.session_state.get("selected_fitting") or _PREVIEW_FITTINGS[0]
-        else:
-            active_fitting = st.selectbox(
-                "Canlı CAD Fitting Önizleme Tipi",
-                _PREVIEW_FITTINGS,
-                key="studio_preview_fitting",
-            )
-
-        committed_ar = st.session_state.get("analysis_results")
-        if committed_ar and st.session_state.get("dm_results") is not None:
-            live_ar = committed_ar
-            live_dm = st.session_state.get("dm_results")
-            live_kw = st.session_state.get("analysis_eng_kwargs") or cur_kwargs
-            is_live_prelim = False
-        else:
-            live_ar, live_dm, live_kw = compute_live_studio_preview(
-                P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-                op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-                selected_fitting=active_fitting,
-                pad_props=cur_kwargs.get("pad_props"),
-                weld_legs=cur_kwargs.get("weld_legs"),
-                fitting_smys=float(cur_kwargs.get("fitting_smys", 240.0) or 240.0),
-                mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                branch_angle_deg=branch_angle_deg, location_class=location_class,
-                facility_type=facility_type, seam_type=seam_type,
-                hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                hot_tap_d_pen_mm=hot_tap_d_pen_mm,
-                sleeve_pressure_containing=sleeve_pressure_containing,
-                d_hole_type=d_hole_type, lang=get_language(),
-            )
-            is_live_prelim = True
-
-        _render_kpi_strip(
-            us, P_val, P_unit, F, run_data, branch_data, live_ar, live_dm,
-            css_class="studio-kpi-strip", item_class="studio-kpi", lbl_class="s-lbl", val_class="s-val",
-        )
-        if is_live_prelim:
-            st.caption(t("modes.studio_preview_note", "Adım 2 henüz gönderilmedi — aşağıdaki çizim ve HUD, seçili fitting için anlık ön hesaplamayı gösterir."))
-
-        if live_ar:
-            a_req = float(live_ar.get("A_req", 0.0) or 0.0)
-            a_avail = float(live_ar.get("A_avail", 0.0) or 0.0)
-            if not live_ar.get("is_exempt") and a_req > 1e-6:
-                ratio = max(0.0, min(1.0, a_avail / a_req))
-                st.progress(ratio, text=f"Alan Telafisi: A_avail = {us.fmt_area(a_avail)} / A_req = {us.fmt_area(a_req)} (%{(a_avail / a_req * 100.0):.0f})")
-
-            cad_2d, cad_3d = st.tabs(["📐 2D Ölçekli Kesit + Hesap HUD", "🧊 3D CAD + Hesap HUD"])
-            with cad_2d:
-                svg_2d = build_section_svg(
-                    run_data, branch_data, live_ar, active_fitting,
-                    live_kw.get("pad_props", {}), live_kw.get("weld_legs", {}),
-                    branch_angle_deg, width_px=820,
-                )
-                st.components.v1.html(svg_2d, height=620, scrolling=False)
-            with cad_3d:
-                render_branch_3d(
-                    run_data, branch_data, live_ar, active_fitting,
-                    live_kw.get("pad_props", {}), live_kw.get("weld_legs", {}),
-                    branch_angle_deg=branch_angle_deg, height=580,
-                )
-        else:
-            st.info("Canlı CAD önizlemesi için geçerli boru ve basınç parametreleri bekleniyor.")
-
-    if st.session_state.get("analysis_results") is not None and st.session_state.get("dm_results") is not None:
-        with st.expander("📑 Tam Mühendislik Raporu, Tablolar & Metalurji (HTML / PDF)", expanded=False):
-            render_analysis_results(
-                st.session_state.analysis_results,
-                st.session_state.dm_results,
-                st.session_state.run_data or run_data,
-                st.session_state.branch_data or branch_data,
-                st.session_state.get("selected_fitting", ""),
-                st.session_state.get("analysis_eng_kwargs") or st.session_state.eng_kwargs or {},
-            )
-
-    return tech_tuple, run_data, branch_data, d_hole_type
-
-
-# ---------------------------------------------------------------------------
-# MOD 3: SAHA / TABLET MODU (Yüksek Kontrast Güvenlik Kapısı + Dokunmatik Sekmeler)
-# ---------------------------------------------------------------------------
-def render_field_mode(
-    inputs_renderer: Callable[[], Tuple[Any, ...]],
-    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
-):
-    """Saha / Tablet Modu: Büyük dokunmatik kontroller, saha güvenlik kapısı ve kontrol listesi."""
-    tab_inp, tab_fit, tab_cad = st.tabs([
-        "1️⃣ Hat & Basınç Girdileri",
-        "2️⃣ Fitting & Alan Hesabı",
-        "3️⃣ 2D/3D CAD & Rapor",
-    ])
-
-    with tab_inp:
-        tech_tuple = inputs_renderer()
-        st.markdown("---")
-        run_data, branch_data, d_hole_type = pipe_renderer()
-        (
-            design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-            mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-            facility_type, seam_type, location_class,
-            hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-        ) = tech_tuple
-        render_step1_recommendations(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-            d_hole_type=d_hole_type,
-        )
-
-    # Canlı / kayıtlı sonuçtan Saha Güvenlik Kapısını besle
-    active_ar = st.session_state.get("analysis_results")
-    active_dm = st.session_state.get("dm_results")
-    active_fitting = st.session_state.get("selected_fitting") or "SPLIT TEE"
-    active_kw = st.session_state.get("analysis_eng_kwargs") or {}
-    if active_ar is None:
-        active_ar, live_dm, active_kw = compute_live_studio_preview(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-            op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-            selected_fitting=active_fitting, mill_tol_percent=mill_tol_percent,
-            thickness_basis=thickness_basis, branch_angle_deg=branch_angle_deg,
-            location_class=location_class, facility_type=facility_type, seam_type=seam_type,
-            hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-            hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-            d_hole_type=d_hole_type, lang=get_language(),
-        )
-        active_dm = active_dm or live_dm
-
-    gate = build_field_safety_summary(active_ar, active_dm, run_data, P_val, P_unit, op_type)
-
-    with tab_fit:
-        notes_html = "".join(f"<li>{escape(n)}</li>" for n in gate["notes"])
-        st.markdown(
-            f'<div class="field-gate-card {gate["level"]}">'
-            f'<h3>{escape(t("modes.field_gate_title", "🦺 Saha / Hot Tap Güvenlik Kapısı"))}</h3>'
-            f'<div><b>{escape(gate["headline"])}</b></div>'
-            f'<div>P_op: {gate["p_op_mpa"]:.2f} MPa · {escape(gate["p_limit_label"])}: {gate["p_limit_mpa"]:.2f} MPa · '
-            f'WT_net: {gate["wt_h_net"]:.2f} mm</div>'
-            f'<ul style="margin:6px 0 0 18px;">{notes_html}</ul></div>',
-            unsafe_allow_html=True,
-        )
-
-        with st.expander(t("modes.field_checklist_title", "✅ Saha Uygulama Ön Kontrol Listesi"), expanded=True):
-            c1, c2 = st.columns(2)
-            k1 = c1.checkbox("UT et kalınlığı taraması yapıldı (korozyon/laminasyon yok)", key="field_chk_ut")
-            k2 = c2.checkbox("Hat basıncı / P_safe sınırı saha manometresinde doğrulandı", key="field_chk_press")
-            k3 = c1.checkbox("Düşük hidrojen / In-Service WPS ve elektrot kurutma hazır", key="field_chk_wps")
-            k4 = c2.checkbox("Pad weep hole / sızdırmazlık testi hazırlığı tamamlandı", key="field_chk_weep")
-            done_cnt = sum(bool(x) for x in (k1, k2, k3, k4))
-            st.caption(f"Tamamlanan saha kontrolü: {done_cnt} / 4")
-
-        if st.session_state.get("dm_results") is not None:
-            dm_res = render_step2_recommendations(
-                P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-                op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-                mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                branch_angle_deg=branch_angle_deg, location_class=location_class,
-                facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-                d_hole_type=d_hole_type,
-            )
-            st.session_state.dm_results = dm_res
-            render_fitting_analysis(
-                dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
-                CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
-                run_data=run_data, branch_data=branch_data,
-                mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                branch_angle_deg=branch_angle_deg, location_class=location_class,
-                facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-                d_hole_type=d_hole_type,
-            )
-        else:
-            st.info("Önce 1. sekmede 'Tavsiyeleri al' düğmesine basarak karar matrisi önerilerini oluşturun.")
-
-    with tab_cad:
-        if st.session_state.get("analysis_results") is not None and st.session_state.get("dm_results") is not None:
-            render_analysis_results(
-                st.session_state.analysis_results,
-                st.session_state.dm_results,
-                st.session_state.run_data or run_data,
-                st.session_state.branch_data or branch_data,
-                st.session_state.get("selected_fitting", ""),
-                st.session_state.get("analysis_eng_kwargs") or st.session_state.eng_kwargs or {},
-            )
-        elif active_ar:
-            st.caption(t("modes.studio_preview_note", "Adım 2 henüz gönderilmedi — aşağıdaki çizim ve HUD, seçili fitting için anlık ön hesaplamayı gösterir."))
-            svg_2d = build_section_svg(
-                run_data, branch_data, active_ar, active_fitting,
-                active_kw.get("pad_props", {}), active_kw.get("weld_legs", {}),
-                branch_angle_deg, width_px=840,
-            )
-            st.components.v1.html(svg_2d, height=620, scrolling=False)
-            render_branch_3d(
-                run_data, branch_data, active_ar, active_fitting,
-                active_kw.get("pad_props", {}), active_kw.get("weld_legs", {}),
-                branch_angle_deg=branch_angle_deg, height=560,
-            )
-
-    return tech_tuple, run_data, branch_data, d_hole_type
-
-
-# ---------------------------------------------------------------------------
-# MOD 4: BÖLÜNMÜŞ KOKPİT (Önizleme B — Minimum Scroll, Aktif Alan Kullanımı)
-# ---------------------------------------------------------------------------
-def _ensure_cockpit_dm(
-    P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp,
-    run_data, branch_data, mill_tol_percent, thickness_basis,
-    branch_angle_deg, location_class, facility_type, seam_type,
-    is_sour_service, hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm,
-    sleeve_pressure_containing, d_hole_type,
-):
-    """Karar matrisinin mevcut girdilerle güncel olduğundan emin olur."""
-    current_inputs = {
-        "P_val": P_val, "P_unit": P_unit, "F": F, "E": E, "T_factor": T_factor,
-        "CA_mm": CA_mm, "op_type": op_type, "design_temp": design_temp,
-        "mill_tol_percent": mill_tol_percent, "thickness_basis": thickness_basis,
-        "branch_angle_deg": branch_angle_deg, "location_class": location_class,
-        "facility_type": facility_type, "seam_type": seam_type,
-        "is_sour_service": is_sour_service, "d_hole_type": d_hole_type,
-        "lang": get_language(),
+def _default_pipe_state(is_run: bool) -> Dict[str, Any]:
+    std = "API 5L" if "API 5L" in db.PIPE_MATERIALS_BY_STANDARD else next(iter(db.PIPE_MATERIALS_BY_STANDARD))
+    grades = list(db.PIPE_MATERIALS_BY_STANDARD[std].keys())
+    pref_grd = "X60" if is_run else "Grade B"
+    grd = pref_grd if pref_grd in grades else grades[0]
+    nps = "24" if is_run else "12"
+    wt_opts = get_wt_options(nps, db.PIPE_SCHEDULES)
+    wt = parse_wt(wt_opts[0]) if wt_opts else (12.7 if is_run else 9.53)
+    return {
+        "OD_mm": db.NPS_OD_MM.get(nps, 609.6 if is_run else 323.8),
+        "WT_mm": wt,
+        "SMYS_MPa": float(db.PIPE_MATERIALS_BY_STANDARD[std][grd]),
+        "Grade": grd,
+        "Standard": std,
+        "NPS": nps,
+        "seam_type": next(iter(engine.JOINT_FACTORS.keys())),
+        "E": 1.0,
     }
-    dm_res = st.session_state.get("dm_results")
-    if not dm_res or _dm_inputs_stale(st.session_state.get("eng_kwargs"), run_data, branch_data, current_inputs):
-        if st.session_state.get("eng_kwargs"):
-            st.session_state.analysis_results = None
-            st.session_state.analysis_eng_kwargs = None
-        eng = PipelineExpertEngine(
-            P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm,
-            op_type=op_type, weld_legs={"inner": 0.0, "outer": 0.0},
-            pad_props={"has_pad": False}, design_temp=design_temp,
-            fitting_smys=240.0, d_hole_type=d_hole_type,
-            mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-            branch_angle_deg=branch_angle_deg, location_class=location_class,
-            facility_type=facility_type, seam_type=seam_type, lang=get_language(),
-        )
-        dm_res = eng.evaluate_decision_matrix(run_data, branch_data)
-        st.session_state.dm_results = dm_res
 
-    st.session_state.eng_kwargs = dict(
-        current_inputs,
-        hot_tap_flow_ms=hot_tap_flow_ms,
-        hot_tap_fluid=hot_tap_fluid,
-        hot_tap_d_pen_mm=hot_tap_d_pen_mm,
-        sleeve_pressure_containing=sleeve_pressure_containing,
-        run_data=run_data,
-        branch_data=branch_data,
+
+def _persist_inputs_snapshot(tech_tuple, run_data, branch_data, d_hole_type):
+    st.session_state["_modes_last_inputs"] = (tech_tuple, run_data, branch_data, d_hole_type)
+    st.session_state.run_data = run_data
+    st.session_state.branch_data = branch_data
+
+
+def _get_inputs_snapshot():
+    snap = st.session_state.get("_modes_last_inputs")
+    if snap:
+        return snap
+    ek = st.session_state.get("eng_kwargs") or {}
+    tech_tuple = (
+        ek.get("design_temp", 20.0),
+        ek.get("op_type", "New Construction"),
+        ek.get("P_val", 70.0),
+        ek.get("P_unit", "Barg"),
+        ek.get("F", 0.72),
+        ek.get("E", 1.0),
+        ek.get("T_factor", 1.0),
+        ek.get("CA_mm", 1.5),
+        ek.get("mill_tol_percent", 12.5),
+        ek.get("thickness_basis", "nominal"),
+        ek.get("branch_angle_deg", 90.0),
+        ek.get("is_sour_service", False),
+        ek.get("facility_type", next(iter(engine.FACILITY_TYPES.keys()))),
+        ek.get("seam_type", "Seamless (SMLS)"),
+        ek.get("location_class", next(iter(engine.LOCATION_CLASSES.keys()))),
+        ek.get("hot_tap_flow_ms"),
+        ek.get("hot_tap_fluid", "gas"),
+        ek.get("hot_tap_d_pen_mm", 2.0),
+        ek.get("sleeve_pressure_containing", True),
     )
-    return dm_res
+    run_data = st.session_state.get("run_data") or _default_pipe_state(True)
+    branch_data = st.session_state.get("branch_data") or _default_pipe_state(False)
+    d_hole_type = st.session_state.get("d_hole_type", "ID")
+    return tech_tuple, run_data, branch_data, d_hole_type
 
 
-def _render_cockpit_step3(
-    ar: Dict[str, Any],
-    dm_res: Dict[str, Any],
-    run_data: Dict[str, Any],
-    branch_data: Dict[str, Any],
-    selected_fitting: str,
-    eng_kwargs: Dict[str, Any],
-) -> None:
-    """Önizleme B — Bölünmüş Kokpit Adım 3 (sıfır bilgi kaybı, düşük scroll)."""
-    if not ar or ar.get("status") not in ("OK", "WARNING"):
-        st.warning(t("app.analysis_missing"))
-        return
+def _render_pipe_compact(is_run: bool, us: UnitSystem, avail_nps: List[str], two_col: bool = False) -> Dict[str, Any]:
+    pfx = "r" if is_run else "b"
+    title = "Ana Hat (Header)" if is_run else "Branşman (Branch)"
+    std_keys = list(db.PIPE_MATERIALS_BY_STANDARD.keys())
+    default_nps = "24" if is_run else "12"
+    default_grd = "X60" if is_run else "Grade B"
 
+    st.markdown(f"**{title}**")
+    if two_col:
+        c1, c2 = st.columns(2)
+        std = c1.selectbox("Standart", std_keys, key=f"{pfx}s")
+        grades = list(db.PIPE_MATERIALS_BY_STANDARD[std].keys())
+        g_idx = grades.index(default_grd) if default_grd in grades else 0
+        grd = c2.selectbox("Grade", grades, index=g_idx, key=f"{pfx}g")
+        c3, c4 = st.columns(2)
+        n_idx = avail_nps.index(default_nps) if default_nps in avail_nps else 0
+        nps = c3.selectbox("Çap (NPS)", avail_nps, index=n_idx, key=f"{pfx}n")
+        wt_str = c4.selectbox("Et Kalınlığı", get_wt_options(nps, db.PIPE_SCHEDULES), key=f"{pfx}ws")
+    else:
+        c1, c2 = st.columns(2)
+        std = c1.selectbox("Standart", std_keys, key=f"{pfx}s", label_visibility="collapsed")
+        grades = list(db.PIPE_MATERIALS_BY_STANDARD[std].keys())
+        g_idx = grades.index(default_grd) if default_grd in grades else 0
+        grd = c2.selectbox("Grade", grades, index=g_idx, key=f"{pfx}g", label_visibility="collapsed")
+        c3, c4 = st.columns(2)
+        n_idx = avail_nps.index(default_nps) if default_nps in avail_nps else 0
+        nps = c3.selectbox("NPS", avail_nps, index=n_idx, key=f"{pfx}n", label_visibility="collapsed")
+        wt_str = c4.selectbox("WT", get_wt_options(nps, db.PIPE_SCHEDULES), key=f"{pfx}ws", label_visibility="collapsed")
+
+    nominal_smys = float(db.PIPE_MATERIALS_BY_STANDARD[std][grd])
+    return {
+        "OD_mm": db.NPS_OD_MM.get(nps, 0),
+        "WT_mm": parse_wt(wt_str),
+        "SMYS_MPa": nominal_smys,
+        "Grade": grd,
+        "Standard": std,
+        "NPS": nps,
+        "seam_type": st.session_state.get(f"{pfx}_seam", next(iter(engine.JOINT_FACTORS.keys()))),
+        "E": engine.get_joint_factor(st.session_state.get(f"{pfx}_seam", next(iter(engine.JOINT_FACTORS.keys())))),
+    }
+
+
+def _render_compact_inputs(variant: str = "workbench"):
+    """Kademeli açılımlı girdi motoru: 6-8 temel alan önde, geri kalanı tek çekmecede."""
     us = UnitSystem(st.session_state.get("unit_system", "metric"))
+    avail_nps = [n for n in db.get_sorted_nps_list() if n in db.PIPE_SCHEDULES]
+    loc_list = list(engine.LOCATION_CLASSES.keys())
+    fac_list = list(engine.FACILITY_TYPES.keys())
+    seam_opts = list(engine.JOINT_FACTORS.keys())
+
+    if variant == "guided":
+        cr, cb = st.columns(2, gap="medium")
+        with cr:
+            with st.container(border=True):
+                run_data = _render_pipe_compact(True, us, avail_nps, two_col=True)
+        with cb:
+            with st.container(border=True):
+                branch_data = _render_pipe_compact(False, us, avail_nps, two_col=True)
+        with st.container(border=True):
+            op1, op2, op3, op4 = st.columns([1.2, 0.8, 1.2, 1.4])
+            if us.is_metric:
+                P_val = op1.number_input("Basınç", value=70.0, step=1.0, key="tech_p_val")
+                P_unit = op2.selectbox("Birim", ["Barg", "MPa", "PSI", "Bara"], key="tech_p_unit")
+            else:
+                P_val = op1.number_input("Basınç (psi-g)", value=1015.0, step=10.0, key="tech_p_val_imperial")
+                P_unit = "PSI"
+                op2.caption("psi-g")
+            op_type = op3.selectbox("İşlem Tipi", ["New Construction", "Hot Tap"], key="tech_op_type")
+            location_class = op4.selectbox("Konum Sınıfı", loc_list, index=0, key="tech_location")
+    elif variant == "sheet":
+        c1, c2, c3 = st.columns([1.2, 0.8, 1.4])
+        if us.is_metric:
+            P_val = c1.number_input("Tasarım Basıncı", value=70.0, step=1.0, key="tech_p_val")
+            P_unit = c2.selectbox("Birim", ["Barg", "MPa", "PSI", "Bara"], key="tech_p_unit")
+        else:
+            P_val = c1.number_input("Basınç (psi-g)", value=1015.0, step=10.0, key="tech_p_val_imperial")
+            P_unit = "PSI"
+            c2.caption("psi-g")
+        op_type = c3.selectbox("İşlem Tipi", ["New Construction", "Hot Tap"], key="tech_op_type")
+        location_class = st.selectbox("Konum Sınıfı", loc_list, index=0, key="tech_location")
+        cr, cb = st.columns(2, gap="medium")
+        with cr:
+            with st.container(border=True):
+                run_data = _render_pipe_compact(True, us, avail_nps, two_col=True)
+        with cb:
+            with st.container(border=True):
+                branch_data = _render_pipe_compact(False, us, avail_nps, two_col=True)
+    else:
+        # Workbench: sol dar sütun — ultra kompakt
+        run_data = _render_pipe_compact(True, us, avail_nps, two_col=False)
+        branch_data = _render_pipe_compact(False, us, avail_nps, two_col=False)
+        p1, p2 = st.columns([1.3, 1.0])
+        if us.is_metric:
+            P_val = p1.number_input("Basınç", value=70.0, step=1.0, key="tech_p_val")
+            P_unit = p2.selectbox("Birim", ["Barg", "MPa", "PSI", "Bara"], key="tech_p_unit")
+        else:
+            P_val = p1.number_input("Basınç (psi)", value=1015.0, step=10.0, key="tech_p_val_imperial")
+            P_unit = "PSI"
+            p2.caption("psi-g")
+        op_type = st.selectbox("İşlem Tipi", ["New Construction", "Hot Tap"], key="tech_op_type")
+        location_class = st.selectbox("Konum Sınıfı", loc_list, index=0, key="tech_location")
+
+    # Gelişmiş parametreler çekmecesi (progressive disclosure)
+    with st.expander("⚙️ Gelişmiş Parametreler (Sıcaklık, F/T, CA, β, Tol., Sour)", expanded=(op_type == "Hot Tap")):
+        g1, g2 = st.columns(2)
+        if us.is_metric:
+            design_temp = g1.number_input("Sıcaklık (°C)", value=20.0, step=5.0, key=f"tech_design_temp_{us.system}")
+            CA_mm = g2.number_input("Korozyon Payı (mm)", value=1.5, min_value=0.0, step=0.1, key=f"tech_ca_{us.system}")
+        else:
+            design_temp = temp_f_to_c(
+                g1.number_input("Sıcaklık (°F)", value=round(temp_c_to_f(20.0), 1), step=10.0, key=f"tech_design_temp_{us.system}")
+            )
+            CA_mm = length_in_to_mm(
+                g2.number_input("Korozyon Payı (in)", value=0.06, min_value=0.0, step=0.01, key=f"tech_ca_{us.system}")
+            )
+        g3, g4 = st.columns(2)
+        branch_angle_deg = g3.number_input("Branş Açısı β (°)", value=90.0, min_value=30.0, max_value=90.0, step=5.0, key="tech_branch_angle")
+        mill_tol_percent = g4.number_input("Hadde Tol. (%)", value=12.5, min_value=0.0, max_value=25.0, step=0.5, key="tech_mill_tol")
+
+        g5, g6 = st.columns(2)
+        thickness_basis = g5.selectbox("Kalınlık Bazı", ["nominal", "minimum"], index=0, key="tech_thickness_basis")
+        facility_type = g6.selectbox("Tesis Tipi", fac_list, index=0, key="tech_facility")
+
+        g7, g8 = st.columns(2)
+        d_hole_type = g7.radio("d_hole Bazı", ["ID", "OD"], index=0, horizontal=True, key="d_hole_type")
+        is_sour_service = g8.checkbox("Ekşi Gaz (NACE)", value=False, key="tech_is_sour")
+
+        s1, s2 = st.columns(2)
+        r_seam = s1.selectbox("Ana Hat Dikiş", seam_opts, index=0, key="r_seam")
+        b_seam = s2.selectbox("Branşman Dikiş", seam_opts, index=0, key="b_seam")
+        run_data["seam_type"] = r_seam
+        run_data["E"] = engine.get_joint_factor(r_seam)
+        branch_data["seam_type"] = b_seam
+        branch_data["E"] = engine.get_joint_factor(b_seam)
+
+        calc_F, _ = engine.evaluate_design_factor(location_class, facility_type)
+        use_custom_F = st.checkbox("Özel F Faktörü", value=False, key="tech_custom_f")
+        F = st.selectbox("F", [0.80, 0.72, 0.60, 0.50, 0.40], index=1, key="tech_f_value") if use_custom_F else calc_F
+        auto_T, _ = engine.get_temperature_derating_factor(design_temp)
+        use_custom_T = st.checkbox("Özel T Faktörü", value=False, key="tech_custom_t")
+        T_factor = st.number_input("T", value=float(auto_T), step=0.01, max_value=1.0, key="tech_t_value") if use_custom_T else auto_T
+
+        hot_tap_flow_ms = None
+        hot_tap_fluid = "gas"
+        hot_tap_d_pen_mm = 2.0
+        sleeve_pressure_containing = True
+        if op_type == "Hot Tap":
+            st.markdown("**Hot Tap Güvenlik (API RP 2201)**")
+            ht1, ht2 = st.columns(2)
+            hot_tap_fluid = ht1.selectbox("Akışkan", ["gas", "liquid"], key="tech_hot_fluid")
+            hot_tap_flow_ms = ht2.number_input("Akış Hızı (m/s)", value=5.0, min_value=0.0, step=0.5, key="tech_hot_flow")
+            hot_tap_d_pen_mm = st.number_input("d_pen (mm)", value=2.0, min_value=0.0, max_value=8.0, step=0.5, key="tech_hot_dpen")
+            sleeve_pressure_containing = st.radio(
+                "Manşon Basınç Sınırı",
+                ["basınçlı", "takviye"],
+                index=0,
+                horizontal=True,
+                key="tech_sleeve_pressure_radio",
+            ) == "basınçlı"
+
+    tech_tuple = (
+        design_temp, op_type, P_val, P_unit, F, 1.0, T_factor, CA_mm,
+        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+        facility_type, run_data["seam_type"], location_class,
+        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+    )
+    _persist_inputs_snapshot(tech_tuple, run_data, branch_data, d_hole_type)
+    return tech_tuple, run_data, branch_data, d_hole_type
+
+
+# ---------------------------------------------------------------------------
+# ORTAK GÖRÜNÜMLER: Karar Özeti, Fitting Konfigürasyon, Detay Sekmeleri, Rapor
+# ---------------------------------------------------------------------------
+def _verdict_meta(ar: Dict[str, Any]):
     is_exempt = bool(ar.get("is_exempt", False))
     need_reinf = bool(ar.get("Need_Reinf", False))
     overall_pass = ar.get("overall_pass")
-    missing = float(ar.get("Missing", 0.0) or 0.0)
-    a_req = float(ar.get("A_req", 0.0) or 0.0)
-    a_avail = float(ar.get("A_avail", 0.0) or 0.0)
-    margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
-    op_type = eng_kwargs.get("op_type", "New Construction")
-    P_val = eng_kwargs.get("P_val", 0)
-    P_unit = eng_kwargs.get("P_unit", "MPa")
-    F = eng_kwargs.get("F", 0.72)
-    E = eng_kwargs.get("E", 1.0)
-    T_factor = eng_kwargs.get("T_factor", 1.0)
-    CA_mm = eng_kwargs.get("CA_mm", 0.0)
-    design_temp = eng_kwargs.get("design_temp", 20.0)
-    branch_angle_deg = float(eng_kwargs.get("branch_angle_deg", 90.0) or 90.0)
-    mill_tol_percent = eng_kwargs.get("mill_tol_percent", 12.5)
-    thickness_basis = eng_kwargs.get("thickness_basis", "nominal")
-    is_sour = eng_kwargs.get("is_sour_service", False)
-    pad_p = eng_kwargs.get("pad_props", {})
-    weld_l = eng_kwargs.get("weld_legs", {})
-    ad = ar.get("area_details") or {}
     angle_cond = (
         (overall_pass is not False)
         and (not need_reinf)
         and (ar.get("branch_angle_warning") == "INDIVIDUAL_STUDY_REQUIRED")
     )
-
     if is_exempt and (overall_pass is not False):
-        badge_cls, verdict_txt = "exempt", t("analysis.exempt", "Standart Ürün Muafiyeti")
-        bar_col = "#2563EB"
-    elif need_reinf or overall_pass is False:
-        badge_cls = "fail"
-        verdict_txt = t("analysis.fail", "Takviye Gerekli (FAIL)") if need_reinf else t("analysis.overall_fail", "Yetersiz / Kontrol (FAIL)")
-        bar_col = "#DC2626"
-    elif angle_cond:
-        badge_cls, verdict_txt = "warn", t("analysis.conditional_angle", "Koşullu Uygun (β < 85°)")
-        bar_col = "#D97706"
-    else:
-        badge_cls, verdict_txt = "pass", t("analysis.pass", "Yeterli (PASS)")
-        bar_col = "#16A34A"
+        return "exempt", "Standart Ürün Muafiyeti", "#2563EB"
+    if need_reinf or overall_pass is False:
+        return "fail", ("Takviye Gerekli (FAIL)" if need_reinf else "Yetersiz / Kontrol (FAIL)"), "#DC2626"
+    if angle_cond:
+        return "warn", "Koşullu Uygun (β < 85°)", "#D97706"
+    return "pass", "Yeterli (PASS)", "#16A34A"
 
-    dm_match_ok = True
-    dm_cmp = None
+
+def _render_verdict_card(ar: Optional[Dict[str, Any]], dm_res: Optional[Dict[str, Any]], selected_fitting: str, us: UnitSystem, compact: bool = False) -> None:
+    if not ar:
+        st.info("Hesaplama bekleniyor.")
+        return
+    badge_cls, verdict_txt, bar_col = _verdict_meta(ar)
+    a_req = float(ar.get("A_req", 0.0) or 0.0)
+    a_avail = float(ar.get("A_avail", 0.0) or 0.0)
+    margin_pct = ((a_avail - a_req) / a_req * 100.0) if a_req > 0 else 0.0
+    dm_pill = ""
     if dm_res and selected_fitting:
-        dm_cmp = _evaluate_selected_fitting_against_recommendations(
-            selected_fitting, dm_res.get("Recommendations", [])
+        cmp_res = _evaluate_selected_fitting_against_recommendations(selected_fitting, dm_res.get("Recommendations", []))
+        dm_pill = "DM Uyumlu" if cmp_res.get("matches_decision_matrix", True) else "DM Öneri Dışı"
+
+    st.markdown(
+        f'<span class="ux-badge {badge_cls}">{escape(verdict_txt)}</span> '
+        + (f'<span class="ux-pill">{escape(dm_pill)}</span>' if dm_pill else ""),
+        unsafe_allow_html=True,
+    )
+    ratio_pct = max(0.0, min(100.0, (a_avail / a_req * 100.0) if a_req > 0 else 100.0))
+    st.markdown(
+        f'<div style="display:flex;justify-content:space-between;font-size:0.83rem;margin-top:8px;">'
+        f'<span>Alan Telafisi</span>'
+        f'<span><strong>{escape(us.fmt_area(a_avail, 0))}</strong> / {escape(us.fmt_area(a_req, 0))} ({margin_pct:+.1f}%)</span></div>'
+        f'<div class="ux-progress"><div style="width:{ratio_pct:.1f}%;background:{bar_col};"></div></div>',
+        unsafe_allow_html=True,
+    )
+    if not compact:
+        k1, k2 = st.columns(2)
+        k1.metric("Gerekli (A_req)", us.fmt_area(a_req, 1))
+        k2.metric("Mevcut (A_avail)", us.fmt_area(a_avail, 1))
+        k3, k4 = st.columns(2)
+        k3.metric("Delik (d_hole)", us.fmt_length(ar.get("d_hole", 0.0), 1))
+        k4.metric("Etkin Zon (L_eff)", us.fmt_length(ar.get("L_eff", 0.0), 1))
+    st.markdown(
+        f'<table class="ux-area-table">'
+        f'<tr><td>A1 — Ana Boru</td><td>{escape(us.fmt_area(float(ar.get("A1", 0) or 0), 1))}</td></tr>'
+        f'<tr><td>A2 — Branşman</td><td>{escape(us.fmt_area(float(ar.get("A2", 0) or 0), 1))}</td></tr>'
+        f'<tr><td>A3 — Kaynak</td><td>{escape(us.fmt_area(float(ar.get("A3", 0) or 0), 1))}</td></tr>'
+        f'<tr><td>A4 — Pad / Sleeve</td><td>{escape(us.fmt_area(float(ar.get("A4", 0) or 0), 1))}</td></tr>'
+        f'</table>',
+        unsafe_allow_html=True,
+    )
+    if not ar.get("Pressure_Adequate", True):
+        st.error("Barlow basınç dayanımı yetersiz.")
+    auto_pad = ar.get("auto_pad", {})
+    if ar.get("Need_Reinf") and auto_pad.get("needed") and not ar.get("split_tee"):
+        st.warning(f"Önerilen min. ped: **T={us.fmt_length(auto_pad['T_pad_min'])}**, **D={us.fmt_length(auto_pad['D_pad_min'])}**")
+    ad = ar.get("area_details") or {}
+    if ad.get("zone") or ad.get("components"):
+        with st.expander("🧮 Sayısal İkame Detayı", expanded=False):
+            for z in ad.get("zone", []):
+                st.markdown(f"- {z.get('formula', '')}")
+            for c in ad.get("components", []):
+                vr = c.get("value")
+                vs = us.fmt_area(float(vr)) if isinstance(vr, (int, float)) else "-"
+                st.markdown(f"- **{c.get('code', '')}** = {vs}: `{c.get('formula', '')}`")
+
+
+def _render_fitting_config_compact(
+    key_prefix: str,
+    dm_res: Optional[Dict[str, Any]],
+    run_data: Dict[str, Any],
+    branch_data: Dict[str, Any],
+    tech_tuple: Tuple[Any, ...],
+    d_hole_type: str,
+    us: UnitSystem,
+) -> Tuple[str, Dict[str, Any], Dict[str, Any], float, bool]:
+    """Fitting tipi, otomatik boyut önerisi, kaynak/pad ve malzeme girdileri."""
+    (
+        design_temp, op_type, P_val, P_unit, F, E, T_factor, _CA_mm,
+        _mill_tol, _basis, branch_angle_deg, _is_sour, _fac, _seam, _loc,
+        _ht_flow, _ht_fluid, _ht_dpen, sleeve_pressure_pre,
+    ) = tech_tuple
+    rec_types = [r.get("Type", "") for r in (dm_res or {}).get("Recommendations", [])]
+    rec_opts = {_map_rec_to_fitting_option(rt) for rt in rec_types if rt}
+
+    sel_key = f"{key_prefix}_selected_fitting"
+    if sel_key not in st.session_state:
+        st.session_state[sel_key] = st.session_state.get("selected_fitting") or _FITTING_OPTIONS[0]
+    if st.session_state[sel_key] not in _FITTING_OPTIONS:
+        st.session_state[sel_key] = _FITTING_OPTIONS[0]
+
+    selected_fitting = st.selectbox(
+        "Bağlantı Tipi",
+        _FITTING_OPTIONS,
+        format_func=lambda x: f"⭐ {x}" if x in rec_opts else x,
+        key=sel_key,
+    )
+    st.session_state.selected_fitting = selected_fitting
+    spec = get_fitting_form_spec(selected_fitting)
+
+    try:
+        proposal = _cached_fitting_dimensions(
+            run=run_data, branch=branch_data, dm_res=dm_res or {},
+            d_hole_type=d_hole_type, selected_fitting=selected_fitting,
+            weld_legs={"inner": 0.0, "outer": 0.0}, pad_props={"has_pad": spec["pad"]},
+            op_type=op_type, P_mpa=convert_pressure_to_mpa(P_val, P_unit),
+            F=F, E=E, T=T_factor, fitting_smys=240.0,
+            sleeve_pressure_containing=sleeve_pressure_pre,
+            branch_angle_deg=branch_angle_deg,
         )
-        dm_match_ok = bool(dm_cmp.get("matches_decision_matrix", True))
-    dm_pill = "DM Uyumlu" if dm_match_ok else "DM Öneri Dışı"
+    except Exception:
+        proposal = {}
 
-    # ÜST BÖLÜNMÜŞ KOKPİT: Sol (2D/3D Görsel Sahne) | Sağ (Telafi Özeti)
-    col_vis, col_sum = st.columns([1.22, 1.0], gap="medium")
+    if proposal:
+        st.caption(f"Oto: d_hole={us.fmt_length(proposal.get('d_hole_mm', 0))} · A_req={us.fmt_area(proposal.get('A_req_mm2', 0))}")
 
-    with col_vis:
-        with st.container(border=True):
-            hv1, hv2 = st.columns([1.2, 1.0])
-            hv1.markdown("#### Kesit ve Telafi Alanı")
-            view_mode = hv2.radio(
-                "Görünüm",
-                ["2D Kesit", "3D CAD"],
-                horizontal=True,
-                label_visibility="collapsed",
-                key="cockpit_s3_view_mode",
-            )
-            if view_mode == "2D Kesit":
-                try:
-                    svg_2d = build_section_svg(
-                        run_data, branch_data, ar, selected_fitting,
-                        pad_p, weld_l, branch_angle_deg, width_px=860,
-                    )
-                    st.components.v1.html(svg_2d, height=580, scrolling=False)
-                except Exception as exc:
-                    st.warning(f"2D Kesit şeması çizilirken hata oluştu: {exc}")
-            else:
-                try:
-                    render_branch_3d(
-                        run_data, branch_data, ar, selected_fitting,
-                        pad_p, weld_l, branch_angle_deg, height=560,
-                    )
-                except Exception as exc:
-                    st.warning(f"3D CAD modeli çizilirken hata oluştu: {exc}")
+    weld_legs = {"inner": 0.0, "outer": 0.0}
+    pad_props = {"has_pad": False}
+    wp = (proposal or {}).get("weld", {})
 
-    with col_sum:
-        with st.container(border=True):
-            st.markdown("#### Telafi Özeti")
-            st.markdown(
-                f'<span class="cockpit-badge {badge_cls}">{escape(verdict_txt)}</span> '
-                f'<span class="cockpit-pill">{escape(dm_pill)}</span> '
-                f'<span class="cockpit-pill">{escape(selected_fitting or "-")}</span>',
-                unsafe_allow_html=True,
-            )
-            st.caption(
-                f"ASME B31.8-2025 · {__version_label__} · {datetime.now().strftime('%Y-%m-%d %H:%M')} · "
-                f"{run_data.get('NPS', '-')} → {branch_data.get('NPS', '-')} · P={P_val} {P_unit} · β={branch_angle_deg:.0f}°"
-            )
+    if spec["weld"] != "none":
+        w_in_def = float(wp.get("w_inner_min", 6.0) or 6.0)
+        w_out_def = float(wp.get("w_outer_min", 6.0) or 6.0)
+        if spec["weld"] == "dual":
+            cw1, cw2 = st.columns(2)
+            wi = cw1.number_input(f"İç Bacak W₁ ({us.LENGTH_UNIT[us.system]})", value=w_in_def if us.is_metric else length_mm_to_in(w_in_def), min_value=0.0, step=0.5, key=f"{key_prefix}_wi_{selected_fitting[:6]}")
+            wo = cw2.number_input(f"Dış Bacak ({us.LENGTH_UNIT[us.system]})", value=w_out_def if us.is_metric else length_mm_to_in(w_out_def), min_value=0.0, step=0.5, key=f"{key_prefix}_wo_{selected_fitting[:6]}")
+            weld_legs["inner"] = wi if us.is_metric else length_in_to_mm(wi)
+            weld_legs["outer"] = wo if us.is_metric else length_in_to_mm(wo)
+        else:
+            wi = st.number_input(f"Kaynak Bacağı W₁ ({us.LENGTH_UNIT[us.system]})", value=w_in_def if us.is_metric else length_mm_to_in(w_in_def), min_value=0.0, step=0.5, key=f"{key_prefix}_wi_{selected_fitting[:6]}")
+            weld_legs["inner"] = wi if us.is_metric else length_in_to_mm(wi)
 
-            if not ar.get("Pressure_Adequate", True):
-                st.error(t("analysis.pressure_inadequate", "❌ **Basınç Dayanımı Yetersiz (WARNING)**"))
+    if spec["pad"]:
+        pad_props["has_pad"] = True
+        pp = (proposal or {}).get("pad", {})
+        sp = (proposal or {}).get("sleeve", {})
+        pt_def = float(sp.get("T_recommended_mm") or pp.get("T_pad_min") or 10.0)
+        pd_def = float(sp.get("L_sleeve_min_mm") or pp.get("D_pad_min") or 350.0)
+        cp1, cp2 = st.columns(2)
+        pt = cp1.number_input(f"T_pad / T_s ({us.LENGTH_UNIT[us.system]})", value=pt_def if us.is_metric else length_mm_to_in(pt_def), min_value=0.0, step=1.0, key=f"{key_prefix}_pt_{selected_fitting[:6]}")
+        pd = cp2.number_input(f"D_pad / L_s ({us.LENGTH_UNIT[us.system]})", value=pd_def if us.is_metric else length_mm_to_in(pd_def), min_value=0.0, step=10.0, key=f"{key_prefix}_pd_{selected_fitting[:6]}")
+        pad_props["T_pad"] = pt if us.is_metric else length_in_to_mm(pt)
+        pad_props["D_pad"] = pd if us.is_metric else length_in_to_mm(pd)
 
-            ratio_pct = max(0.0, min(100.0, (a_avail / a_req * 100.0) if a_req > 0 else 100.0))
-            st.markdown(
-                f'<div style="display:flex;justify-content:space-between;font-size:0.86rem;margin-top:6px;">'
-                f'<span><strong>Alan Telafisi</strong></span>'
-                f'<span><strong>{escape(us.fmt_area(a_avail, 0))}</strong> / {escape(us.fmt_area(a_req, 0))} '
-                f'({margin_pct:+.1f}%)</span></div>'
-                f'<div class="cockpit-progress"><div style="width:{ratio_pct:.1f}%;background:{bar_col};"></div></div>',
-                unsafe_allow_html=True,
-            )
+    sleeve_pressure = sleeve_pressure_pre
+    if spec["sleeve_radio"]:
+        sleeve_pressure = st.radio(
+            "Manşon Basınç Sınırı",
+            ["basınçlı", "takviye"],
+            index=0 if sleeve_pressure_pre else 1,
+            horizontal=True,
+            key=f"{key_prefix}_slv_press",
+        ) == "basınçlı"
 
-            km1, km2 = st.columns(2)
-            km1.metric(t("analysis.a_req", "Gerekli Alan (A_req)"), us.fmt_area(a_req, 1))
-            km2.metric(t("analysis.a_avail", "Mevcut Alan (A_avail)"), us.fmt_area(a_avail, 1))
-            km3, km4 = st.columns(2)
-            km3.metric(t("analysis.d_hole", "Delik Çapı (d_hole)"), us.fmt_length(ar.get("d_hole", 0.0), 1))
-            km4.metric(t("analysis.l_eff", "Etkin Zon (L_eff)"), us.fmt_length(ar.get("L_eff", 0.0), 1))
+    # Malzeme seçimi
+    mat_choices = db.get_fitting_material_choices(selected_fitting)
+    mat_list = list(mat_choices.keys()) + ["Manuel/Diğer"]
+    pref_map = FittingMaterials.get_compatible_material(run_data.get("Standard"), run_data.get("Grade"), design_temp)
+    pref_spec = pref_map.get("ButtWeld") if "TEE" in selected_fitting.upper() else pref_map.get("Forged")
+    pref_std, pref_grd = db.parse_fitting_spec_label(pref_spec) if pref_spec else ("Manuel/Diğer", "Custom")
+    mc1, mc2 = st.columns(2)
+    f_std = mc1.selectbox("Fitting Std", mat_list, index=mat_list.index(pref_std) if pref_std in mat_list else 0, key=f"{key_prefix}_fstd")
+    if f_std == "Manuel/Diğer":
+        fitting_smys = mc2.number_input("SMYS (MPa)", value=240.0, step=5.0, key=f"{key_prefix}_fsmys_m")
+    else:
+        grds = list(mat_choices[f_std].keys())
+        f_grd = mc2.selectbox("Grade", grds, index=grds.index(pref_grd) if pref_grd in grds else 0, key=f"{key_prefix}_fgrd")
+        fitting_smys = float(mat_choices[f_std][f_grd])
+        run_key = db.make_run_pipe_key(run_data.get("Standard", ""), run_data.get("Grade", ""))
+        compat = compare_pipe_fitting_materials(run_key, f_std, f_grd)
+        if compat:
+            with st.expander("🔍 Malzeme Uyumluluğu", expanded=False):
+                for ln in compat:
+                    if ln.strip() != "---":
+                        st.markdown(ln)
 
-            st.markdown(
-                f'<table class="cockpit-area-table">'
-                f'<tr><td>A1 — Ana Boru</td><td>{escape(us.fmt_area(float(ar.get("A1", 0) or 0), 1))}</td></tr>'
-                f'<tr><td>A2 — Branşman</td><td>{escape(us.fmt_area(float(ar.get("A2", 0) or 0), 1))}</td></tr>'
-                f'<tr><td>A3 — Kaynak</td><td>{escape(us.fmt_area(float(ar.get("A3", 0) or 0), 1))}</td></tr>'
-                f'<tr><td>A4 — Pad / Sleeve</td><td>{escape(us.fmt_area(float(ar.get("A4", 0) or 0), 1))}</td></tr>'
-                f'</table>',
-                unsafe_allow_html=True,
-            )
+    return selected_fitting, weld_legs, pad_props, fitting_smys, sleeve_pressure
 
-            auto_pad = ar.get("auto_pad", {})
-            if need_reinf and auto_pad.get("needed") and not ar.get("split_tee"):
-                st.warning(
-                    f"💡 Önerilen min. ped: **T_pad={us.fmt_length(auto_pad['T_pad_min'])}**, "
-                    f"**D_pad={us.fmt_length(auto_pad['D_pad_min'])}** (Eksik: {us.fmt_area(missing)})"
-                )
 
-            if ad.get("zone") or ad.get("components"):
-                with st.expander("🧮 Sayısal İkame Detayı (area_details)", expanded=False):
-                    for z in ad.get("zone", []):
-                        st.markdown(f"- {z.get('formula', '')}")
-                    for c in ad.get("components", []):
-                        val_raw = c.get("value")
-                        val_str = us.fmt_area(float(val_raw)) if isinstance(val_raw, (int, float)) else "-"
-                        st.markdown(f"- **{c.get('code', '')}** ({c.get('label', '')}) = {val_str}: `{c.get('formula', '')}`")
-                    if ad.get("basis"):
-                        st.caption(ad["basis"])
+def _render_recommendations_and_clauses(dm_res: Dict[str, Any]) -> None:
+    """Mevcut render_recommendation_card bileşeni (Teknik temsil görseli korunur)."""
+    for idx, rec in enumerate(dm_res.get("Recommendations", []), 1):
+        render_recommendation_card(rec, idx)
+    clause_trace = dm_res.get("ClauseTrace", [])
+    clause_ids = sorted(set(extract_clause_ids(clause_trace)))
+    if clause_ids:
+        with st.expander("📜 ASME B31.8 Kloz Referansları", expanded=False):
+            for cid in clause_ids:
+                info = format_clause_reference(cid)
+                if isinstance(info, dict):
+                    st.markdown(f"**{info['id']}** — {info['title']}: {info['description']}")
+                    note = get_clause_note(clause_trace, info["id"])
+                    if note:
+                        st.caption(f"Neden: {note}")
 
-            with st.expander(t("ux8.checklist_title", "✅ Sonuçları kontrol etme sırası"), expanded=False):
-                st.markdown(t("ux8.checklist_body", "- Alan telafisi, kaynak/pad, hidrotest, malzeme ve clause trace kontrol edildi mi?"))
 
-            if ar.get("Final_Action"):
-                st.caption(f"📌 {ar['Final_Action']}")
+def _render_comparison_panel(dm_res: Dict[str, Any]) -> None:
+    comp_table = create_fitting_comparison_table(dm_res.get("Recommendations", []))
+    st.dataframe(comp_table, width="stretch")
+    for ftype in sorted({r.get("Type") for r in dm_res.get("Recommendations", []) if r.get("Type")}):
+        chars = get_fitting_details(ftype)
+        if not chars:
+            continue
+        with st.expander(f"🔧 {ftype}", expanded=False):
+            dc1, dc2 = st.columns(2)
+            with dc1:
+                st.markdown("**Avantajları:**")
+                for adv in chars.get("advantages", []):
+                    st.write(f"✅ {adv}")
+            with dc2:
+                st.markdown("**Dezavantajları:**")
+                for dis in chars.get("disadvantages", []):
+                    st.write(f"❌ {dis}")
 
-    # ALT 6 SEKME: Tüm ikincil teknik detaylar (sıfır bilgi kaybı)
-    tab_calc, tab_safety, tab_metal, tab_trace, tab_whatif, tab_report = st.tabs([
-        "📑 Hesap İzi & Kalınlıklar",
+
+def _render_detail_tabs(ar: Dict[str, Any], dm_res: Optional[Dict[str, Any]], run_data: Dict[str, Any], branch_data: Dict[str, Any], selected_fitting: str, eng_kwargs: Dict[str, Any], key_prefix: str) -> None:
+    us = UnitSystem(st.session_state.get("unit_system", "metric"))
+    ad = ar.get("area_details") or {}
+    t1, t2, t3, t4, t5 = st.tabs([
+        "📑 Hesap İzi",
         "🛡️ Kaynak & Hidrotest",
         "🔬 Metalurji & Sour",
-        "📜 Clause Trace & Uyarılar",
-        "🆚 What-If Senaryoları",
-        "📄 Rapor Künyesi & İndir",
+        "📜 Clause Trace",
+        "🆚 What-If",
     ])
-
-    with tab_calc:
+    with t1:
         ca, cb = st.columns(2)
         with ca:
-            st.markdown("**Takviye Bölgesi Limitleri:**")
-            _zone = ad.get("zone") or []
-            if _zone:
-                for z in _zone:
-                    st.markdown(f"- {z.get('formula', '')}")
-            else:
-                st.markdown(f"- L₁ = 2.5 × wt_h_net = {us.fmt_length(ar.get('L1', 0))}")
-                st.markdown(f"- L₂ = 2.5 × wt_b_net + T_s = {us.fmt_length(ar.get('L2', 0))}")
-                st.markdown(f"- **L_eff = min(L₁, L₂) = {us.fmt_length(ar.get('L_eff', 0))}**")
-            st.markdown(f"- f_branch = {float(ar.get('f_branch', 1.0) or 1.0):.3f} | f_sleeve = {float(ar.get('f_sleeve', 1.0) or 1.0):.3f}")
-            st.markdown(f"- Branş Açısı β = {branch_angle_deg}° (d_opening = {us.fmt_length(ar.get('d_opening', ar.get('d_hole', 0)))})")
+            st.markdown("**Takviye Bölgesi Limitleri**")
+            for z in ad.get("zone") or []:
+                st.markdown(f"- {z.get('formula', '')}")
+            if not ad.get("zone"):
+                st.markdown(f"- **L_eff = {us.fmt_length(ar.get('L_eff', 0))}**")
+            st.markdown(f"- f_branch = {float(ar.get('f_branch', 1.0) or 1.0):.3f} · f_sleeve = {float(ar.get('f_sleeve', 1.0) or 1.0):.3f}")
         with cb:
-            st.markdown(f"**Kalınlık ve Dikiş Analizi ({str(thickness_basis).upper()} Baz):**")
-            st.markdown(f"- t_req (Ana Hat) = {us.fmt_length(ar.get('t_h_mm', 0), 3)} (E_h = {float(ar.get('E_h', 1.0) or 1.0):.2f}) | Satın Alma: **{us.fmt_length(ar.get('t_order_h_mm', 0), 3)}**")
-            st.markdown(f"- t_req (Branşman) = {us.fmt_length(ar.get('t_b_mm', 0), 3)} (E_b = {float(ar.get('E_b', 1.0) or 1.0):.2f}) | Satın Alma: **{us.fmt_length(ar.get('t_order_b_mm', 0), 3)}**")
-            st.markdown(f"- WT_net (Ana Hat / Branşman) = {us.fmt_length(ar.get('wt_h_net', 0), 3)} / {us.fmt_length(ar.get('wt_b_net', 0), 3)} (Tol: %{mill_tol_percent})")
-            st.markdown(f"- W_p (Efektif Pad Genişliği) = {us.fmt_length(ar.get('W_p', 0))}")
-
-    with tab_safety:
+            st.markdown(f"**Kalınlık Analizi ({str(eng_kwargs.get('thickness_basis', 'nominal')).upper()})**")
+            st.markdown(f"- t_req (Ana Hat) = {us.fmt_length(ar.get('t_h_mm', 0), 3)} · Satın Alma: **{us.fmt_length(ar.get('t_order_h_mm', 0), 3)}**")
+            st.markdown(f"- t_req (Branşman) = {us.fmt_length(ar.get('t_b_mm', 0), 3)} · Satın Alma: **{us.fmt_length(ar.get('t_order_b_mm', 0), 3)}**")
+            st.markdown(f"- WT_net (h/b) = {us.fmt_length(ar.get('wt_h_net', 0), 3)} / {us.fmt_length(ar.get('wt_b_net', 0), 3)}")
+    with t2:
         min_w = ar.get("min_welds", {})
         hydro = ar.get("hydrotest", {})
         cw1, cw2 = st.columns(2)
-        with cw1:
-            st.info(
-                f"**Kaynak Boyutlandırma (Fig. I-1.1-1):**\n"
-                f"- Min. Kaynak Boğazı: **{us.fmt_length(min_w.get('t_c_min', 0))}**\n"
-                f"- Min. Branşman Bacağı (W₁): **{us.fmt_length(min_w.get('w_inner_min', 0))}**\n"
-                f"- Min. Pad/Manşon Bacağı (w_outer): **{us.fmt_length(min_w.get('w_outer_min', 0))}**"
-            )
-        with cw2:
-            test_p_str = us.fmt_pressure_bar(hydro.get("P_test_bar", 0)) if us.is_metric else us.fmt_pressure(hydro.get("P_test_MPa", 0))
-            st.info(
-                f"**Hidrostatik Saha Testi (Para 841.3.2):**\n"
-                f"- Test Basıncı: **{test_p_str}** ({hydro.get('test_factor', 1.25)}x MAOP)\n"
-                f"- Test Gerilmesi: **{us.fmt_stress(hydro.get('test_stress_MPa', 0))}** (%{float(hydro.get('stress_smys_ratio', 0) or 0) * 100:.1f} SMYS)\n"
-                f"- Durum: **{hydro.get('status', 'OK')}**"
-            )
-        if ar.get("weep_hole_spec"):
-            st.caption(f"ℹ️ Vent / Weep Hole Standardı: {ar['weep_hole_spec']}")
-        if op_type == "Hot Tap" and ar.get("hot_tap"):
+        cw1.info(
+            f"**Kaynak (Fig. I-1.1-1)**\n"
+            f"- Min Boğaz: **{us.fmt_length(min_w.get('t_c_min', 0))}**\n"
+            f"- Min W₁: **{us.fmt_length(min_w.get('w_inner_min', 0))}**\n"
+            f"- Min w_outer: **{us.fmt_length(min_w.get('w_outer_min', 0))}**"
+        )
+        tp_s = us.fmt_pressure_bar(hydro.get("P_test_bar", 0)) if us.is_metric else us.fmt_pressure(hydro.get("P_test_MPa", 0))
+        cw2.info(
+            f"**Hidrotest (Para 841.3.2)**\n"
+            f"- Basınç: **{tp_s}** ({hydro.get('test_factor', 1.25)}× MAOP)\n"
+            f"- Gerilme: **%{float(hydro.get('stress_smys_ratio', 0) or 0) * 100:.1f} SMYS**\n"
+            f"- Durum: **{hydro.get('status', 'OK')}**"
+        )
+        if eng_kwargs.get("op_type") == "Hot Tap" and ar.get("hot_tap"):
             ht = ar["hot_tap"]
-            flow = ht.get("flow_assessment") or {}
-            hc1, hc2, hc3 = st.columns(3)
-            hc1.metric("Hot Tap P_safe", us.fmt_pressure(ht.get("P_safe_shell_MPa", ht.get("P_safe_MPa", 0))))
-            hc2.metric("Etkili Kalan Kalınlık (t_eff)", us.fmt_length(ht.get("t_effective_mm", 0)))
-            hc3.metric("Min. Ön Isıtma", f"≥ {us.temp(ht['preheat_min_c'])} {us.TEMP_UNIT[us.system]}" if isinstance(ht.get("preheat_min_c"), (int, float)) else str(ht.get("preheat_min_c", "-")))
-            st.caption(f"Burn-through riski: **{flow.get('burn_through_risk', '-')}** · HICC riski: **{flow.get('hicc_risk', '-')}** · Akış hızı: {ht.get('flow_velocity_ms', '-')} m/s")
-        st_res = ar.get("split_tee")
-        if st_res:
-            sc1, sc2, sc3 = st.columns(3)
-            sc1.metric("Split Tee A_req", us.fmt_area(float(st_res.get("A_R", 0) or 0)))
-            sc2.metric("Split Tee A_avail", us.fmt_area(float(st_res.get("A_avail", 0) or 0)))
-            sc3.metric("Manşon (T / Boy)", f"{us.fmt_length(float(st_res.get('T_sleeve_mm', 0) or 0))} / {us.fmt_length(float(st_res.get('sleeve_length_mm', 0) or 0))}")
-
-    with tab_metal:
-        run_pipe_key = db.make_run_pipe_key(run_data.get("Standard", ""), run_data.get("Grade", ""))
-        run_props = db.PIPE_MATERIALS_PROPS.get(run_pipe_key, {})
-        pipe_chem = run_props.get("Chem") or {"C": 0.12, "Mn": 1.20, "Si": 0.30, "S": 0.003, "P": 0.015}
-        pipe_mech = run_props.get("Mech") or {"Hardness": "197 HB max"}
-        mh1, mh2 = st.columns([1, 2])
-        h2s_ppm = mh1.number_input("H₂S Konsantrasyonu (ppm)", value=0.0, min_value=0.0, step=1.0, key="cockpit_h2s_ppm")
-        sour_res = evaluate_sour_service_compliance(
-            pipe_chem, pipe_mech, is_sour_service=is_sour, wt_mm=float(ar.get("wt_h_net", 0) or 0),
-            h2s_ppm=h2s_ppm, pressure_mpa=float(ar.get("P_MPa", 0.0) or 0.0), lang=get_language(),
+            st.caption(f"Hot Tap P_safe={us.fmt_pressure(ht.get('P_safe_shell_MPa', ht.get('P_safe_MPa', 0)))} · t_eff={us.fmt_length(ht.get('t_effective_mm', 0))}")
+    with t3:
+        rk = db.make_run_pipe_key(run_data.get("Standard", ""), run_data.get("Grade", ""))
+        rp = db.PIPE_MATERIALS_PROPS.get(rk, {})
+        h2s = st.number_input("H₂S (ppm)", value=0.0, min_value=0.0, step=1.0, key=f"{key_prefix}_h2s")
+        sr = evaluate_sour_service_compliance(
+            rp.get("Chem") or {"C": 0.12, "Mn": 1.20, "Si": 0.30, "S": 0.003, "P": 0.015},
+            rp.get("Mech") or {"Hardness": "197 HB max"},
+            is_sour_service=bool(eng_kwargs.get("is_sour_service", False)),
+            wt_mm=float(ar.get("wt_h_net", 0) or 0),
+            h2s_ppm=h2s, pressure_mpa=float(ar.get("P_MPa", 0) or 0), lang=get_language(),
         )
-        with mh2:
-            sc = sour_res.get("sour_class")
-            if sc:
-                (st.warning if sc["is_sour"] else st.success)(sc["message"])
-            else:
-                st.caption("H₂S konsantrasyonu girilmedi — sour sınıflandırması yapılmadı.")
-        cm1, cm2 = st.columns(2)
-        cm1.markdown(
-            f"- **CE_IIW:** `{sour_res['ce_data']['CE_IIW']}` (Maks. 0.43)\n"
-            f"- **P_cm:** `{sour_res['ce_data']['P_cm']}` (Maks. 0.22)\n"
-            f"- **Ön Isıtma:** `{'Gerekli' if sour_res['ce_data']['preheat_needed'] else 'Standart'}`"
-        )
-        cm2.markdown(
-            f"- **NACE MR0175:** `{'UYGUN' if sour_res['compliant'] else 'UYGUN DEĞİL'}`\n"
-            f"- **PWHT:** `{'ZORUNLU' if sour_res['pwht_required'] else 'Gerekli Değil'}`\n"
-            f"- **Maks. Sertlik:** `22 HRC / 248 HV`"
-        )
-
-    with tab_trace:
-        if dm_cmp:
-            if dm_cmp.get("matches_decision_matrix"):
-                st.success(f"✅ Seçilen fitting ({selected_fitting}) karar matrisi önerileri ile uyumlu.")
-            else:
-                st.warning(f"⚠️ Seçilen fitting ({selected_fitting}) öneri dışı. Önerilenler: {', '.join(dm_cmp.get('recommended_types', [])[:3])}")
-        msgs = ar.get("messages", [])
-        if msgs:
-            show_engine_messages(msgs)
-        render_trace_block(ar.get("ClauseTrace", []), ar.get("Assumptions", []), title="📜 Clause Trace ve Standart Referansları")
-
-    with tab_whatif:
+        st.markdown(f"- **CE_IIW:** `{sr['ce_data']['CE_IIW']}` · **P_cm:** `{sr['ce_data']['P_cm']}`")
+        st.markdown(f"- **NACE MR0175:** `{'UYGUN' if sr['compliant'] else 'UYGUN DEĞİL'}` · **PWHT:** `{'ZORUNLU' if sr['pwht_required'] else 'Hayır'}`")
+    with t4:
+        if ar.get("messages"):
+            show_engine_messages(ar["messages"])
+        render_trace_block(ar.get("ClauseTrace", []), ar.get("Assumptions", []), title="Standart Referansları")
+    with t5:
         render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kwargs)
 
-    with tab_report:
-        r1, r2, r3 = st.columns(3)
-        proj_name = r1.text_input("Proje Adı", value="Doğalgaz Boru Hattı Branşman Tasarımı", key="cp_rep_project")
-        doc_no = r2.text_input("Doküman No", value="CALC-ASME-B31.8-001", key="cp_rep_doc")
-        rev_no = r3.text_input("Revizyon", value="0", key="cp_rep_rev")
-        r4, r5, r6 = st.columns(3)
-        prep_by = r4.text_input("Hazırlayan Mühendis", value="Boru Hattı Tasarım Mühendisi", key="cp_rep_prepared")
-        checked_by = r5.text_input("Kontrol Eden Mühendis", value="Kontrol Mühendisi", key="cp_rep_checked")
-        approved_by = r6.text_input("Onaylayan Mühendis", value="Onay Mühendisi", key="cp_rep_approved")
 
-        bc1, bc2, bc3 = st.columns([2, 2, 1])
-        with bc1:
+def _render_report_panel(ar: Dict[str, Any], run_data: Dict[str, Any], branch_data: Dict[str, Any], selected_fitting: str, eng_kwargs: Dict[str, Any], key_prefix: str) -> None:
+    r1, r2, r3 = st.columns(3)
+    proj_name = r1.text_input("Proje Adı", value="Doğalgaz Boru Hattı Branşman Tasarımı", key=f"{key_prefix}_proj")
+    doc_no = r2.text_input("Doküman No", value="CALC-ASME-B31.8-001", key=f"{key_prefix}_doc")
+    rev_no = r3.text_input("Revizyon", value="0", key=f"{key_prefix}_rev")
+    r4, r5, r6 = st.columns(3)
+    prep_by = r4.text_input("Hazırlayan", value="Boru Hattı Tasarım Mühendisi", key=f"{key_prefix}_prep")
+    checked_by = r5.text_input("Kontrol Eden", value="Kontrol Mühendisi", key=f"{key_prefix}_chk")
+    approved_by = r6.text_input("Onaylayan", value="Onay Mühendisi", key=f"{key_prefix}_app")
+
+    c1, c2 = st.columns(2)
+    with c1:
+        try:
+            html_report = _cached_html_report(
+                eng_kwargs.get("P_val", 0), eng_kwargs.get("P_unit", "Barg"),
+                eng_kwargs.get("F", 0.72), eng_kwargs.get("E", 1.0),
+                eng_kwargs.get("T_factor", 1.0), eng_kwargs.get("CA_mm", 0.0),
+                eng_kwargs.get("op_type", "New Construction"), eng_kwargs.get("design_temp", 20.0),
+                eng_kwargs.get("mill_tol_percent", 12.5), eng_kwargs.get("thickness_basis", "nominal"),
+                eng_kwargs.get("branch_angle_deg", 90.0), eng_kwargs.get("location_class"),
+                eng_kwargs.get("facility_type"), eng_kwargs.get("seam_type"),
+                eng_kwargs.get("fitting_smys", 240.0), eng_kwargs.get("hot_tap_flow_ms"),
+                eng_kwargs.get("hot_tap_fluid", "gas"), eng_kwargs.get("hot_tap_d_pen_mm", 2.0),
+                eng_kwargs.get("sleeve_pressure_containing", True),
+                eng_kwargs.get("weld_legs", {"inner": 0.0, "outer": 0.0}),
+                eng_kwargs.get("pad_props", {"has_pad": False}),
+                run_data, branch_data, ar,
+                proj_name, doc_no, rev_no, prep_by, checked_by, approved_by, lang=get_language(),
+            )
+            st.download_button(
+                "📥 HTML Hesap Dosyasını İndir",
+                data=html_report.encode("utf-8"),
+                file_name=f"{_safe_filename(doc_no)}_ASME_B31.8.html",
+                mime="text/html; charset=utf-8",
+                width="stretch",
+                type="primary",
+                key=f"{key_prefix}_html_dl",
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).info("HTML rapor hatasi: %s", exc)
+            st.error("HTML rapor oluşturulamadı.")
+    with c2:
+        if st.button("📄 PDF Hesap Föyü Oluştur", width="stretch", key=f"{key_prefix}_pdf_btn"):
             try:
-                html_report = _cached_html_report(
-                    P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp,
-                    mill_tol_percent, thickness_basis, branch_angle_deg,
-                    eng_kwargs.get("location_class"), eng_kwargs.get("facility_type"), eng_kwargs.get("seam_type"),
-                    eng_kwargs.get("fitting_smys", 240.0),
-                    eng_kwargs.get("hot_tap_flow_ms"), eng_kwargs.get("hot_tap_fluid", "gas"),
-                    eng_kwargs.get("hot_tap_d_pen_mm", 2.0), eng_kwargs.get("sleeve_pressure_containing", True),
-                    weld_l or {"inner": 0.0, "outer": 0.0},
-                    pad_p or {"has_pad": False},
-                    run_data, branch_data, ar,
-                    proj_name, doc_no, rev_no, prep_by, checked_by, approved_by,
-                    lang=get_language(),
+                meta = ReportMeta(
+                    project_name=proj_name, doc_number=doc_no, revision=rev_no,
+                    prepared_by=prep_by, checked_by=checked_by, approved_by=approved_by,
+                    revision_history=[{"rev": rev_no, "date": "2026", "desc": "Revizyon"}],
                 )
-                run_nps_safe = _safe_filename(str(run_data.get("NPS", "") or "run"))
-                br_nps_safe = _safe_filename(str(branch_data.get("NPS", "") or "branch"))
-                st.download_button(
-                    label="📥 HTML Rapor İndir",
-                    data=html_report.encode("utf-8"),
-                    file_name=f"{_safe_filename(doc_no)}_ASME_B31.8_{run_nps_safe}x{br_nps_safe}.html",
-                    mime="text/html; charset=utf-8",
-                    width="stretch",
-                    type="primary",
-                    key="cp_html_dl",
-                )
-            except Exception as exc:
-                logging.getLogger(__name__).info("Rapor oluşturulamadı: %s", exc)
-                st.error("Rapor oluşturulamadı.")
-        with bc2:
-            if st.button("📄 PDF Hesap Föyü Oluştur", width="stretch", key="cp_pdf_btn"):
-                try:
-                    meta = ReportMeta(
-                        project_name=proj_name, doc_number=doc_no, revision=rev_no,
-                        prepared_by=prep_by, checked_by=checked_by, approved_by=approved_by,
-                        revision_history=[{"rev": rev_no, "date": "2026", "desc": "Revizyon"}],
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    p = os.path.join(tmpdir, f"{_safe_filename(doc_no)}_dossier.pdf")
+                    res = build_pdf_report(
+                        ar, meta, p, run_data=run_data, branch_data=branch_data,
+                        pad_props=eng_kwargs.get("pad_props", {}),
+                        weld_legs=eng_kwargs.get("weld_legs", {}),
+                        fitting_type=selected_fitting,
                     )
-                    with tempfile.TemporaryDirectory() as tmpdir:
-                        pdf_path = os.path.join(tmpdir, f"{_safe_filename(doc_no)}_dossier.pdf")
-                        pdf_res = build_pdf_report(
-                            ar, meta, pdf_path, run_data=run_data, branch_data=branch_data,
-                            pad_props=pad_p, weld_legs=weld_l, fitting_type=selected_fitting,
-                        )
-                        if pdf_res["error"]:
-                            st.warning(pdf_res["error"])
-                        else:
-                            with open(pdf_path, "rb") as f:
-                                st.download_button(
-                                    label="⬇️ PDF İndir",
-                                    data=f.read(),
-                                    file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
-                                    mime="application/pdf",
-                                    width="stretch",
-                                    key="cp_pdf_dl",
-                                )
-                except Exception as exc:
-                    logging.getLogger(__name__).info("PDF oluşturulamadı: %s", exc)
-                    st.error("PDF oluşturulamadı.")
-        with bc3:
-            if st.button("🔄 Yeni Analiz", width="stretch", key="cp_reset_btn"):
-                st.session_state.step = 1
-                st.session_state.cockpit_step = 1
-                st.session_state.dm_results = None
-                st.session_state.analysis_results = None
-                st.rerun()
+                    if res["error"]:
+                        st.warning(res["error"])
+                    else:
+                        with open(p, "rb") as f:
+                            st.download_button(
+                                "⬇️ PDF İndir",
+                                data=f.read(),
+                                file_name=f"{_safe_filename(doc_no)}_dossier.pdf",
+                                mime="application/pdf",
+                                width="stretch",
+                                key=f"{key_prefix}_pdf_dl",
+                            )
+            except Exception as exc:
+                logging.getLogger(__name__).info("PDF rapor hatasi: %s", exc)
+                st.error("PDF oluşturulamadı.")
 
 
-def render_cockpit_mode(
+def _sync_state(dm_res, ar, eff_kwargs, run_data, branch_data, selected_fitting):
+    if dm_res:
+        st.session_state.dm_results = dm_res
+    if ar:
+        st.session_state.analysis_results = ar
+    if eff_kwargs:
+        st.session_state.eng_kwargs = eff_kwargs
+        st.session_state.analysis_eng_kwargs = eff_kwargs
+    st.session_state.run_data = run_data
+    st.session_state.branch_data = branch_data
+    st.session_state.selected_fitting = selected_fitting
+
+
+# ---------------------------------------------------------------------------
+# MİMARİ 1: CAD WORKBENCH (Onshape / Shapr3D / ANSYS — 3 Sütunlu Canlı)
+# ---------------------------------------------------------------------------
+def render_workbench_mode(
     inputs_renderer: Callable[[], Tuple[Any, ...]],
     pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
 ):
-    """Bölünmüş Kokpit (Önizleme B): 3 adımlı, düşük scroll'lu, yan yana düzen."""
+    """Kalıcı sol menü kalabalığı olmadan 3 sütunlu anlık tepkili CAD çalışma alanı."""
     us = UnitSystem(st.session_state.get("unit_system", "metric"))
-    if "cockpit_step" not in st.session_state:
-        st.session_state.cockpit_step = 1
+    tb_l, tb_r = st.columns([3.0, 1.4])
+    with tb_r:
+        _render_top_popovers("wb")
 
-    has_dm = st.session_state.get("dm_results") is not None
-    has_ar = st.session_state.get("analysis_results") is not None
-    raw_step = st.session_state.get("step", 1)
-    if raw_step != st.session_state.get("_cp_last_raw_step"):
-        st.session_state["_cp_last_raw_step"] = raw_step
-        if raw_step == 3 and has_ar:
-            st.session_state.cockpit_step = 3
-        elif raw_step == 2 and has_dm:
-            st.session_state.cockpit_step = 2
+    col_in, col_mid, col_out = st.columns([1.05, 1.85, 1.05], gap="small")
+    with col_in:
+        with st.container(border=True):
+            st.markdown("##### Tasarım Girdileri")
+            tech_tuple, run_data, branch_data, d_hole_type = _render_compact_inputs("workbench")
+            (
+                design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+                mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+                facility_type, seam_type, location_class,
+                hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+            ) = tech_tuple
+            st.markdown("---")
+            sel_fit, weld_legs, pad_props, fitting_smys, slv_press = _render_fitting_config_compact(
+                "wb", st.session_state.get("dm_results"), run_data, branch_data, tech_tuple, d_hole_type, us
+            )
 
-    c_step = int(st.session_state.cockpit_step)
-    if c_step == 2 and not has_dm:
-        c_step = 1
-    if c_step == 3 and not has_ar:
-        c_step = 2 if has_dm else 1
-    st.session_state.cockpit_step = c_step
+    ar, dm_res, eff_kw = compute_live_studio_preview(
+        P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
+        op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
+        selected_fitting=sel_fit, pad_props=pad_props, weld_legs=weld_legs,
+        fitting_smys=fitting_smys, mill_tol_percent=mill_tol_percent,
+        thickness_basis=thickness_basis, branch_angle_deg=branch_angle_deg,
+        location_class=location_class, facility_type=facility_type, seam_type=seam_type,
+        hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
+        hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=slv_press,
+        d_hole_type=d_hole_type, lang=get_language(),
+    )
+    eff_kw["is_sour_service"] = is_sour_service
+    _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
 
-    # Üst Adım Gezinme Şeridi
-    n1, n2, n3 = st.columns(3)
-    if n1.button(
-        "1. Tasarım Girdileri" + (" ✅" if has_dm else ""),
-        key="cp_nav_1", width="stretch", type="primary" if c_step == 1 else "secondary",
-    ):
-        st.session_state.cockpit_step = 1
-        st.rerun()
-    if n2.button(
-        "2. Karar Matrisi & Fitting" + (" ✅" if has_ar else ""),
-        key="cp_nav_2", width="stretch", disabled=not has_dm,
-        type="primary" if c_step == 2 else "secondary",
-    ):
-        st.session_state.cockpit_step = 2
-        st.rerun()
-    if n3.button(
-        "3. Sonuçlar & Raporlama",
-        key="cp_nav_3", width="stretch", disabled=not has_ar,
-        type="primary" if c_step == 3 else "secondary",
-    ):
-        st.session_state.cockpit_step = 3
-        st.rerun()
+    with tb_l:
+        st.markdown(
+            f'<div class="ux-topbar">'
+            f'<span class="ux-mode-tag">B31.8 Designer · CAD Workbench</span>'
+            f'<span class="ux-pill">{escape(str(run_data["NPS"]))}" {escape(str(run_data["Grade"]))} × '
+            f'{escape(str(branch_data["NPS"]))}" {escape(str(branch_data["Grade"]))} · '
+            f'{P_val} {escape(str(P_unit))} · β={branch_angle_deg:.0f}°</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
-    # Step 1: 50/50 split cockpit (widget'lar doğrudan kartların içinde)
-    if c_step == 1:
-        col_l, col_r = st.columns([1, 1], gap="medium")
-        with col_l:
-            with st.container(border=True):
-                tech_tuple = inputs_renderer()
-        with col_r:
-            with st.container(border=True):
-                run_data, branch_data, d_hole_type = pipe_renderer()
-                (
-                    design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-                    mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-                    facility_type, seam_type, location_class,
-                    hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-                ) = tech_tuple
-                st.markdown("---")
-                _render_kpi_strip(
-                    us, P_val, P_unit, F, run_data, branch_data,
-                    st.session_state.get("analysis_results"), st.session_state.get("dm_results"),
+    with col_mid:
+        with st.container(border=True):
+            t2d, t3d, tdm, tcmp = st.tabs([
+                "📐 2D Kesit", "🧊 3D CAD", "📊 Karar Matrisi", "📋 Öneriler & Tablo",
+            ])
+            with t2d:
+                if ar:
+                    svg = build_section_svg(run_data, branch_data, ar, sel_fit, pad_props, weld_legs, branch_angle_deg, width_px=820)
+                    st.components.v1.html(svg, height=580, scrolling=False)
+                else:
+                    st.info("Geçerli geometri ile 2D kesit anında çizilir.")
+            with t3d:
+                if ar:
+                    render_branch_3d(run_data, branch_data, ar, sel_fit, pad_props, weld_legs, branch_angle_deg, height=540)
+            with tdm:
+                if dm_res:
+                    st.plotly_chart(create_decision_matrix_figure(dm_res["Stress_Ratio"], dm_res["d_ratio"], op_type), width="stretch")
+            with tcmp:
+                if dm_res:
+                    _render_comparison_panel(dm_res)
+                    _render_recommendations_and_clauses(dm_res)
+
+    with col_out:
+        with st.container(border=True):
+            st.markdown("##### Canlı Sonuç")
+            _render_verdict_card(ar, dm_res, sel_fit, us, compact=True)
+            if ar:
+                with st.popover("📥 Rapor İndir (HTML / PDF)", width="stretch"):
+                    _render_report_panel(ar, run_data, branch_data, sel_fit, eff_kw, "wb_rep")
+                with st.expander("🔍 Tüm Detay Sekmeleri", expanded=False):
+                    _render_detail_tabs(ar, dm_res, run_data, branch_data, sel_fit, eff_kw, "wb_det")
+
+    return tech_tuple, run_data, branch_data, d_hole_type
+
+
+# ---------------------------------------------------------------------------
+# MİMARİ 2: MÜHENDİSLİK HESAP DEFTERİ (Mathcad / Linear / Notion)
+# ---------------------------------------------------------------------------
+def render_sheet_mode(
+    inputs_renderer: Callable[[], Tuple[Any, ...]],
+    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
+):
+    """Solda 4 sakin bölüm başlığı, sağda bol boşluklu tek odaklı mühendislik kağıdı."""
+    us = UnitSystem(st.session_state.get("unit_system", "metric"))
+    if "sheet_chapter" not in st.session_state:
+        st.session_state.sheet_chapter = 1
+    ch = int(st.session_state.sheet_chapter)
+
+    tb_l, tb_r = st.columns([3.0, 1.4])
+    with tb_r:
+        _render_top_popovers("sh")
+
+    rail, sheet = st.columns([0.28, 1.0], gap="medium")
+    with rail:
+        with st.container(border=True):
+            st.markdown("**Bölümler**")
+            chapters = [
+                (1, "01 · Hat ve İşletme"),
+                (2, "02 · Matris ve Fitting"),
+                (3, "03 · Alan Telafisi & Kesit"),
+                (4, "04 · Güvenlik & Rapor"),
+            ]
+            for num, label in chapters:
+                if st.button(label, key=f"sh_ch_{num}", width="stretch", type="primary" if ch == num else "secondary"):
+                    st.session_state.sheet_chapter = num
+                    st.rerun()
+            st.caption(f"Birim: {us.describe()['system'].capitalize()} · {__version_label__}")
+
+    with sheet:
+        with st.container(border=True):
+            if ch == 1:
+                st.markdown("#### 01 · Hat ve İşletme Parametreleri")
+                tech_tuple, run_data, branch_data, d_hole_type = _render_compact_inputs("sheet")
+                sel_fit = st.session_state.get("selected_fitting") or _FITTING_OPTIONS[0]
+                ar, dm_res, eff_kw = compute_live_studio_preview(
+                    tech_tuple[2], tech_tuple[3], tech_tuple[4], tech_tuple[5], tech_tuple[6], tech_tuple[7],
+                    tech_tuple[1], tech_tuple[0], run_data, branch_data, sel_fit,
+                    mill_tol_percent=tech_tuple[8], thickness_basis=tech_tuple[9],
+                    branch_angle_deg=tech_tuple[10], location_class=tech_tuple[14],
+                    facility_type=tech_tuple[12], seam_type=tech_tuple[13],
+                    hot_tap_flow_ms=tech_tuple[15], hot_tap_fluid=tech_tuple[16],
+                    hot_tap_d_pen_mm=tech_tuple[17], sleeve_pressure_containing=tech_tuple[18],
+                    d_hole_type=d_hole_type, lang=get_language(),
                 )
-                render_step1_recommendations(
-                    P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
-                    op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
-                    mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                    branch_angle_deg=branch_angle_deg, location_class=location_class,
-                    facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                    d_hole_type=d_hole_type,
-                )
+                eff_kw["is_sour_service"] = tech_tuple[11]
+                _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
+            else:
+                tech_tuple, run_data, branch_data, d_hole_type = _get_inputs_snapshot()
+                dm_res = st.session_state.get("dm_results")
+                ar = st.session_state.get("analysis_results")
+                eff_kw = st.session_state.get("analysis_eng_kwargs") or {}
+                sel_fit = st.session_state.get("selected_fitting") or _FITTING_OPTIONS[0]
+
+                if ch == 2:
+                    st.markdown("#### 02 · Karar Matrisi ve Fitting Seçimi")
+                    if not dm_res:
+                        ar, dm_res, eff_kw = compute_live_studio_preview(
+                            tech_tuple[2], tech_tuple[3], tech_tuple[4], tech_tuple[5], tech_tuple[6], tech_tuple[7],
+                            tech_tuple[1], tech_tuple[0], run_data, branch_data, sel_fit, d_hole_type=d_hole_type,
+                            lang=get_language(),
+                        )
+                        _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
+                    c_l, c_r = st.columns([1.2, 1.0], gap="medium")
+                    with c_l:
+                        if dm_res:
+                            st.plotly_chart(create_decision_matrix_figure(dm_res["Stress_Ratio"], dm_res["d_ratio"], tech_tuple[1]), width="stretch")
+                            _render_comparison_panel(dm_res)
+                            with st.expander("📖 Detaylı Öneriler (Teknik Temsil Görselleri)", expanded=False):
+                                _render_recommendations_and_clauses(dm_res)
+                    with c_r:
+                        sel_fit, wl, pp, fs, sp = _render_fitting_config_compact("sh", dm_res, run_data, branch_data, tech_tuple, d_hole_type, us)
+                        ar, dm_res, eff_kw = compute_live_studio_preview(
+                            tech_tuple[2], tech_tuple[3], tech_tuple[4], tech_tuple[5], tech_tuple[6], tech_tuple[7],
+                            tech_tuple[1], tech_tuple[0], run_data, branch_data, sel_fit,
+                            pad_props=pp, weld_legs=wl, fitting_smys=fs,
+                            mill_tol_percent=tech_tuple[8], thickness_basis=tech_tuple[9],
+                            branch_angle_deg=tech_tuple[10], location_class=tech_tuple[14],
+                            facility_type=tech_tuple[12], seam_type=tech_tuple[13],
+                            hot_tap_flow_ms=tech_tuple[15], hot_tap_fluid=tech_tuple[16],
+                            hot_tap_d_pen_mm=tech_tuple[17], sleeve_pressure_containing=sp,
+                            d_hole_type=d_hole_type, lang=get_language(),
+                        )
+                        eff_kw["is_sour_service"] = tech_tuple[11]
+                        _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
+
+                elif ch == 3:
+                    st.markdown("#### 03 · Alan Telafisi ve Kesit Doğrulaması")
+                    if ar:
+                        _render_verdict_card(ar, dm_res, sel_fit, us)
+                        vm = st.radio("Görünüm", ["2D Kesit", "3D CAD"], horizontal=True, label_visibility="collapsed", key="sh_vis_mode")
+                        if vm == "2D Kesit":
+                            svg = build_section_svg(run_data, branch_data, ar, sel_fit, eff_kw.get("pad_props", {}), eff_kw.get("weld_legs", {}), tech_tuple[10], width_px=860)
+                            st.components.v1.html(svg, height=600, scrolling=False)
+                        else:
+                            render_branch_3d(run_data, branch_data, ar, sel_fit, eff_kw.get("pad_props", {}), eff_kw.get("weld_legs", {}), tech_tuple[10], height=560)
+                    else:
+                        st.info("Önce Bölüm 01 ve 02'de girdileri kontrol edin.")
+
+                elif ch == 4:
+                    st.markdown("#### 04 · Güvenlik, Metalurji ve Resmi Rapor")
+                    if ar:
+                        _render_detail_tabs(ar, dm_res, run_data, branch_data, sel_fit, eff_kw, "sh_det")
+                        st.markdown("---")
+                        st.markdown("##### Raporlama ve İndirme")
+                        _render_report_panel(ar, run_data, branch_data, sel_fit, eff_kw, "sh_rep")
+                    else:
+                        st.info("Rapor için önce analiz tamamlanmalıdır.")
+
+            st.markdown("---")
+            fn1, fn2, fn3 = st.columns([1, 2, 1])
+            if fn1.button("← Önceki Bölüm", key="sh_prev", disabled=(ch == 1), width="stretch"):
+                st.session_state.sheet_chapter = ch - 1
+                st.rerun()
+            fn2.caption(f"Bölüm {ch} / 4")
+            if fn3.button("Sonraki Bölüm →", key="sh_next", disabled=(ch == 4), type="primary", width="stretch"):
+                st.session_state.sheet_chapter = ch + 1
+                st.rerun()
+
+    badge_html = ""
+    if ar:
+        bc, vt, _ = _verdict_meta(ar)
+        badge_html = f'<span class="ux-badge {bc}">{escape(vt)}</span>'
+    with tb_l:
+        st.markdown(
+            f'<div class="ux-topbar">'
+            f'<span class="ux-mode-tag">ASME B31.8 Hesap Defteri</span>'
+            f'{badge_html}'
+            f'<span class="ux-pill">{escape(str(run_data["NPS"]))}" × {escape(str(branch_data["NPS"]))}" · {tech_tuple[2]} {escape(str(tech_tuple[3]))}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+    return tech_tuple, run_data, branch_data, d_hole_type
+
+
+# ---------------------------------------------------------------------------
+# MİMARİ 3: KILAVUZLU KOMUT MERKEZİ (Stripe / Modern 4 Adımlı Akış)
+# ---------------------------------------------------------------------------
+def render_guided_mode(
+    inputs_renderer: Callable[[], Tuple[Any, ...]],
+    pipe_renderer: Callable[[], Tuple[Dict, Dict, str]],
+):
+    """Her ekranda tek bir net görev + tıklanabilir görsel fitting seçim kartları."""
+    us = UnitSystem(st.session_state.get("unit_system", "metric"))
+    if "guided_stage" not in st.session_state:
+        st.session_state.guided_stage = 1
+    gs = int(st.session_state.guided_stage)
+
+    # Üst minimal 4'lü ilerleme çubuğu + Ayarlar/Geçmiş popover'ları
+    n1, n2, n3, n4, npop = st.columns([1, 1, 1, 1, 1.35])
+    if n1.button("1. Boru & Basınç", key="gd_s1", width="stretch", type="primary" if gs == 1 else "secondary"):
+        st.session_state.guided_stage = 1
+        st.rerun()
+    if n2.button("2. Fitting Seçimi", key="gd_s2", width="stretch", type="primary" if gs == 2 else "secondary"):
+        st.session_state.guided_stage = 2
+        st.rerun()
+    if n3.button("3. Doğrulama & CAD", key="gd_s3", width="stretch", type="primary" if gs == 3 else "secondary"):
+        st.session_state.guided_stage = 3
+        st.rerun()
+    if n4.button("4. Rapor", key="gd_s4", width="stretch", type="primary" if gs == 4 else "secondary"):
+        st.session_state.guided_stage = 4
+        st.rerun()
+    with npop:
+        _render_top_popovers("gd")
+
+    if gs == 1:
+        tech_tuple, run_data, branch_data, d_hole_type = _render_compact_inputs("guided")
+        r_od = float(run_data.get("OD_mm", 0) or 0)
+        b_od = float(branch_data.get("OD_mm", 0) or 0)
+        dd_pct = (b_od / r_od * 100.0) if r_od > 0 else 0.0
+        p_mpa = float(convert_pressure_to_mpa(tech_tuple[2], tech_tuple[3]) or 0.0)
+        wt = max(float(run_data.get("WT_mm", 1) or 1), 0.1)
+        smys = max(float(run_data.get("SMYS_MPa", 240) or 240), 1.0)
+        hsr_est = (p_mpa * r_od / (2.0 * wt * smys)) * 100.0
+
+        f1, f2 = st.columns([2, 1])
+        f1.markdown(
+            f'<div class="ux-card-subtle">'
+            f'<span class="ux-pill">d/D = %{dd_pct:.1f}</span> '
+            f'<span class="ux-pill">Ön Hoop Stres ≈ %{hsr_est:.1f} SMYS</span> '
+            f'<span class="ux-pill">F = {tech_tuple[4]:.2f} · T = {tech_tuple[6]:.3f}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        if f2.button(
+            "Uygun Fittingleri Gör →",
+            type="primary",
+            width="stretch",
+            key="gd_next_1",
+            on_click=lambda: st.session_state.__setitem__("guided_stage", 2),
+        ):
+            pass
+        # Stage 1'den çıkarken mevcut girdiler snapshot'a kaydedildi; hesap Stage 2'de otomatik yapılır
         return tech_tuple, run_data, branch_data, d_hole_type
 
-    # Step 2 ve Step 3'te widget durumunu canlı tutmak için katlanmış hızlı düzenleme bandı
-    tech_tuple, run_data, branch_data, d_hole_type = _collect_inputs(
-        inputs_renderer, pipe_renderer, expanded=False,
-        expander_title="⚙️ Girdileri Hızlı Düzenle (Parametreleri Değiştir)",
-    )
-    (
-        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-        facility_type, seam_type, location_class,
-        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-    ) = tech_tuple
+    tech_tuple, run_data, branch_data, d_hole_type = _get_inputs_snapshot()
+    dm_res = st.session_state.get("dm_results")
+    ar = st.session_state.get("analysis_results")
+    eff_kw = st.session_state.get("analysis_eng_kwargs") or {}
+    sel_fit = st.session_state.get("selected_fitting") or _FITTING_OPTIONS[0]
 
-    # Canlı Bağlam Şeridi
-    _dd_txt = (
-        f"%{(float(branch_data.get('OD_mm', 0) or 0) / float(run_data['OD_mm']) * 100):.1f}"
-        if run_data and branch_data and float(run_data.get("OD_mm", 0) or 0) > 0
-        else "-"
-    )
-    st.markdown(
-        f'<div class="cockpit-topbar">'
-        f'<span class="cockpit-pill"><strong>{escape(str(run_data.get("NPS", "-")))}</strong> → '
-        f'<strong>{escape(str(branch_data.get("NPS", "-")))}</strong></span>'
-        f'<span class="cockpit-pill">P = {P_val} {escape(str(P_unit))}</span>'
-        f'<span class="cockpit-pill">F = {F:.2f} · T = {T_factor:.3f} · β = {branch_angle_deg:.0f}°</span>'
-        f'<span class="cockpit-pill">d/D = {_dd_txt} · {escape(str(op_type))}</span>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-    if c_step == 2:
-        dm_res = _ensure_cockpit_dm(
-            P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp,
-            run_data, branch_data, mill_tol_percent, thickness_basis,
-            branch_angle_deg, location_class, facility_type, seam_type,
-            is_sour_service, hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm,
-            sleeve_pressure_containing, d_hole_type,
+    if not dm_res:
+        ar, dm_res, eff_kw = compute_live_studio_preview(
+            tech_tuple[2], tech_tuple[3], tech_tuple[4], tech_tuple[5], tech_tuple[6], tech_tuple[7],
+            tech_tuple[1], tech_tuple[0], run_data, branch_data, sel_fit, d_hole_type=d_hole_type,
+            lang=get_language(),
         )
-        if dm_res.get("status") == "FAIL":
-            for err in dm_res.get("errors", []):
-                st.error(f"❌ {err}")
-            return tech_tuple, run_data, branch_data, d_hole_type
+        _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
 
-        col_l, col_r = st.columns([1.15, 1.0], gap="medium")
-        with col_l:
+    if gs == 2:
+        recs = (dm_res or {}).get("Recommendations", [])
+        if recs:
+            st.markdown("##### Önerilen Fittingler (Seçmek için kart butonuna tıklayın)")
+            card_cols = st.columns(min(3, len(recs)))
+            for i, rec in enumerate(recs[:3]):
+                with card_cols[i]:
+                    with st.container(border=True):
+                        img_p = rec.get("Img", "") or fitting_asset_path(rec.get("Type", ""))
+                        if img_p and os.path.exists(img_p):
+                            st.image(img_p, width="stretch")
+                        st.markdown(f"**{rec.get('Type', '-')}**")
+                        st.caption(f"Öncelik: {rec.get('Priority', '-')} · Teknik temsil (öneri)")
+                        mapped = _map_rec_to_fitting_option(rec.get("Type", ""))
+                        if st.button("Seç", key=f"gd_pick_{i}", width="stretch", type="primary" if sel_fit == mapped else "secondary"):
+                            st.session_state["gd_selected_fitting"] = mapped
+                            st.session_state["selected_fitting"] = mapped
+                            st.rerun()
+
+        cl, cr = st.columns([1.15, 1.0], gap="medium")
+        with cl:
             with st.container(border=True):
-                st.markdown("#### Karar Matrisi ve Öneriler")
-                t_mat, t_cmp, t_rec = st.tabs([
-                    "📊 Karar Matrisi",
-                    "📋 Fitting Karşılaştırma",
-                    "📖 Öneriler & Klozlar",
-                ])
-                with t_mat:
-                    fig = create_decision_matrix_figure(
-                        current_stress_ratio=dm_res["Stress_Ratio"],
-                        current_d_ratio=dm_res["d_ratio"],
-                        op_type=op_type,
+                tm, tc, tr = st.tabs(["📊 Karar Matrisi", "📋 Karşılaştırma", "📖 Detaylı Öneriler & Klozlar"])
+                with tm:
+                    if dm_res:
+                        st.plotly_chart(create_decision_matrix_figure(dm_res["Stress_Ratio"], dm_res["d_ratio"], tech_tuple[1]), width="stretch")
+                with tc:
+                    if dm_res:
+                        _render_comparison_panel(dm_res)
+                with tr:
+                    if dm_res:
+                        _render_recommendations_and_clauses(dm_res)
+        with cr:
+            with st.container(border=True):
+                st.markdown("##### Seçili Bağlantı Ölçüleri")
+                sel_fit, wl, pp, fs, sp = _render_fitting_config_compact("gd", dm_res, run_data, branch_data, tech_tuple, d_hole_type, us)
+                if st.button("Analizi Doğrula →", type="primary", width="stretch", key="gd_next_2"):
+                    ar, dm_res, eff_kw = compute_live_studio_preview(
+                        tech_tuple[2], tech_tuple[3], tech_tuple[4], tech_tuple[5], tech_tuple[6], tech_tuple[7],
+                        tech_tuple[1], tech_tuple[0], run_data, branch_data, sel_fit,
+                        pad_props=pp, weld_legs=wl, fitting_smys=fs,
+                        mill_tol_percent=tech_tuple[8], thickness_basis=tech_tuple[9],
+                        branch_angle_deg=tech_tuple[10], location_class=tech_tuple[14],
+                        facility_type=tech_tuple[12], seam_type=tech_tuple[13],
+                        hot_tap_flow_ms=tech_tuple[15], hot_tap_fluid=tech_tuple[16],
+                        hot_tap_d_pen_mm=tech_tuple[17], sleeve_pressure_containing=sp,
+                        d_hole_type=d_hole_type, lang=get_language(),
                     )
-                    st.plotly_chart(fig, width="stretch")
-                    mk1, mk2, mk3 = st.columns(3)
-                    mk1.metric("Hoop Stress", f"%{dm_res['Stress_Ratio'] * 100:.1f}")
-                    mk2.metric("d/D Oranı", f"%{dm_res['d_ratio'] * 100:.1f}")
-                    mk3.metric("İşlem Tipi", op_type)
-                    first_type = dm_res["Recommendations"][0]["Type"] if dm_res.get("Recommendations") else "-"
-                    st.info(f"★ Bölge önerisi: **{first_type}** (Table 831.4.2-1)")
-                    with st.expander("📋 Tüm Karar Matrisi Kuralları", expanded=False):
-                        st.dataframe(create_rule_explanation_table(), width="stretch")
+                    eff_kw["is_sour_service"] = tech_tuple[11]
+                    _sync_state(dm_res, ar, eff_kw, run_data, branch_data, sel_fit)
+                    st.session_state.guided_stage = 3
+                    st.rerun()
 
-                with t_cmp:
-                    comp_table = create_fitting_comparison_table(dm_res.get("Recommendations", []))
-                    st.dataframe(comp_table, width="stretch")
-                    st.caption(t("ux3.priority_caption", "Öncelik ve maliyet arttıkça genellikle dayanım ve tolerans artar."))
-                    for ftype in sorted({r.get("Type") for r in dm_res.get("Recommendations", []) if r.get("Type")}):
-                        chars = get_fitting_details(ftype)
-                        if not chars:
-                            continue
-                        with st.expander(f"🔧 {ftype}", expanded=False):
-                            dc1, dc2 = st.columns(2)
-                            with dc1:
-                                st.markdown("**Avantajları:**")
-                                for adv in chars.get("advantages", []):
-                                    st.write(f"✅ {adv}")
-                            with dc2:
-                                st.markdown("**Dezavantajları:**")
-                                for dis in chars.get("disadvantages", []):
-                                    st.write(f"❌ {dis}")
-
-                with t_rec:
-                    # Mevcut render_recommendation_card birebir kullanılır — "Teknik temsil (öneri):" görselleri korunur
-                    for idx, rec in enumerate(dm_res.get("Recommendations", []), 1):
-                        render_recommendation_card(rec, idx)
-                    clause_trace = dm_res.get("ClauseTrace", [])
-                    clause_ids = sorted(set(extract_clause_ids(clause_trace)))
-                    if clause_ids:
-                        with st.expander("📜 ASME B31.8 Kloz Referansları", expanded=False):
-                            for cid in clause_ids:
-                                info = format_clause_reference(cid)
-                                if isinstance(info, dict):
-                                    st.markdown(f"**{info['id']}** — {info['title']}: {info['description']}")
-                                    note = get_clause_note(clause_trace, info["id"])
-                                    if note:
-                                        st.caption(f"Neden: {note}")
-
-        with col_r:
+    elif gs == 3:
+        if ar:
+            cl, cr = st.columns([1.22, 1.0], gap="medium")
+            with cl:
+                with st.container(border=True):
+                    vm = st.radio("Görünüm", ["2D Kesit", "3D CAD"], horizontal=True, label_visibility="collapsed", key="gd_vis_mode")
+                    if vm == "2D Kesit":
+                        svg = build_section_svg(run_data, branch_data, ar, sel_fit, eff_kw.get("pad_props", {}), eff_kw.get("weld_legs", {}), tech_tuple[10], width_px=860)
+                        st.components.v1.html(svg, height=580, scrolling=False)
+                    else:
+                        render_branch_3d(run_data, branch_data, ar, sel_fit, eff_kw.get("pad_props", {}), eff_kw.get("weld_legs", {}), tech_tuple[10], height=560)
+            with cr:
+                with st.container(border=True):
+                    st.markdown("##### Doğrulama Özeti")
+                    _render_verdict_card(ar, dm_res, sel_fit, us)
             with st.container(border=True):
-                st.markdown("#### Fiziksel Bağlantı Yapılandırması")
-                _render_fitting_form(
-                    dm_res=dm_res, P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor,
-                    CA_mm=CA_mm, op_type=op_type, design_temp=design_temp,
-                    run_data=run_data, branch_data=branch_data,
-                    mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
-                    branch_angle_deg=branch_angle_deg, location_class=location_class,
-                    facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-                    hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
-                    hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-                    d_hole_type=d_hole_type,
-                )
+                _render_detail_tabs(ar, dm_res, run_data, branch_data, sel_fit, eff_kw, "gd_det")
+        else:
+            st.info("Önce Fitting Seçimi adımında doğrulamayı çalıştırın.")
+        b1, b2 = st.columns(2)
+        if b1.button("← Fitting Seçimi", key="gd_prev_3", width="stretch"):
+            st.session_state.guided_stage = 2
+            st.rerun()
+        if b2.button("Raporlamaya Geç →", key="gd_next_3", type="primary", width="stretch"):
+            st.session_state.guided_stage = 4
+            st.rerun()
 
-    elif c_step == 3 and has_ar and has_dm:
-        _render_cockpit_step3(
-            st.session_state.analysis_results,
-            st.session_state.dm_results,
-            st.session_state.run_data or run_data,
-            st.session_state.branch_data or branch_data,
-            st.session_state.get("selected_fitting", ""),
-            st.session_state.get("analysis_eng_kwargs") or st.session_state.eng_kwargs or {},
-        )
+    elif gs == 4:
+        with st.container(border=True):
+            st.markdown("#### Raporlama ve Resmi Hesap Föyü")
+            if ar:
+                _render_report_panel(ar, run_data, branch_data, sel_fit, eff_kw, "gd_rep")
+            else:
+                st.info("Rapor oluşturmak için önce analizi tamamlayın.")
+        b1, b2 = st.columns(2)
+        if b1.button("← Doğrulama & CAD", key="gd_prev_4", width="stretch"):
+            st.session_state.guided_stage = 3
+            st.rerun()
+        if b2.button("🔄 Yeni Analiz Başlat", key="gd_reset_4", width="stretch"):
+            st.session_state.guided_stage = 1
+            st.session_state.step = 1
+            st.session_state.dm_results = None
+            st.session_state.analysis_results = None
+            st.rerun()
 
     return tech_tuple, run_data, branch_data, d_hole_type

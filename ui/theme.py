@@ -41,26 +41,23 @@ ACCENT_LABELS: Dict[str, str] = {
 
 UI_MODES: Dict[str, str] = {
     "classic": "theme.mode_classic",
-    "wizard": "theme.mode_wizard",
-    "studio": "theme.mode_studio",
-    "field": "theme.mode_field",
-    "cockpit": "theme.mode_cockpit",
+    "workbench": "theme.mode_workbench",
+    "sheet": "theme.mode_sheet",
+    "guided": "theme.mode_guided",
 }
 
 _UI_MODE_FALLBACKS: Dict[str, str] = {
-    "classic": "Klasik (Tek Sayfa)",
-    "wizard": "Kılavuzlu Sihirbaz",
-    "studio": "Canlı CAD Stüdyosu",
-    "field": "Saha / Tablet Modu",
-    "cockpit": "Bölünmüş Kokpit (Önizleme B)",
+    "classic": "Orijinal / Klasik (Tek Sayfa)",
+    "workbench": "1 · CAD Workbench (Canlı Stüdyo)",
+    "sheet": "2 · Mühendislik Hesap Defteri",
+    "guided": "3 · Kılavuzlu Komut Merkezi",
 }
 
 UI_MODE_LABELS: Dict[str, str] = {
-    "classic": "Klasik / Classic",
-    "wizard": "Kılavuzlu Sihirbaz / Guided Wizard",
-    "studio": "Canlı CAD Stüdyosu / Live CAD Studio",
-    "field": "Saha / Tablet Modu (Field)",
-    "cockpit": "Bölünmüş Kokpit (Önizleme B) / Split Cockpit",
+    "classic": "Orijinal / Klasik (Tek Sayfa)",
+    "workbench": "1 · CAD Workbench (Onshape / ANSYS)",
+    "sheet": "2 · Mühendislik Hesap Defteri (Mathcad / Linear)",
+    "guided": "3 · Kılavuzlu Komut Merkezi (Modern Akış)",
 }
 
 _STATE_KEY = "theme_mode"
@@ -103,198 +100,119 @@ def _resolved_theme_type() -> str:
 
 
 def _mode_css(ui_mode: str) -> str:
-    """Arayüz moduna özgü CSS blokları."""
-    if ui_mode == "wizard":
-        return """
-    .step-bar { display: none !important; }
-    .wizard-stepper {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin: 8px 0 14px 0;
-        padding: 10px 14px;
-        border-radius: 12px;
-        background: var(--secondary-background-color);
-        border: 1px solid rgba(128, 128, 128, 0.25);
-    }
-    .wizard-step {
-        flex: 1 1 180px;
-        padding: 8px 12px;
-        border-radius: 9px;
-        border: 1px solid rgba(128, 128, 128, 0.28);
-        font-size: 0.9rem;
-        font-weight: 600;
-    }
-    .wizard-step.active {
-        background: var(--primary-color);
-        color: #ffffff;
-        border-color: var(--primary-color);
-    }
-    .wizard-step.done {
-        border-color: var(--primary-color);
-    }
-    .wizard-kpi-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 12px;
-    }
-    .wizard-kpi {
-        flex: 1 1 140px;
-        padding: 8px 12px;
-        border-radius: 10px;
-        background: var(--secondary-background-color);
-        border: 1px solid rgba(128, 128, 128, 0.25);
-    }
-    .wizard-kpi .k-lbl { font-size: 0.75rem; opacity: 0.72; }
-    .wizard-kpi .k-val { font-size: 1.05rem; font-weight: 700; }
-        """
-    if ui_mode == "studio":
-        return """
-    .step-bar { display: none !important; }
-    .studio-kpi-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        padding: 10px 12px;
-        margin: 6px 0 12px 0;
-        border-radius: 10px;
-        background: var(--secondary-background-color);
-        border: 1px solid rgba(128, 128, 128, 0.28);
-        border-left: 4px solid var(--primary-color);
-    }
-    .studio-kpi {
-        flex: 1 1 130px;
-        padding: 4px 8px;
+    """Yeni ergonomik arayüz modlarına (workbench, sheet, guided) özgü CSS."""
+    if ui_mode in ("workbench", "sheet", "guided"):
+        extra = ""
+        if ui_mode == "sheet":
+            extra = """
+    .ux-sheet-rail {
+        padding: 4px 0;
         border-right: 1px solid rgba(128, 128, 128, 0.2);
     }
-    .studio-kpi:last-child { border-right: none; }
-    .studio-kpi .s-lbl { font-size: 0.74rem; opacity: 0.72; }
-    .studio-kpi .s-val { font-size: 1rem; font-weight: 700; }
-    .studio-panel-title {
-        font-size: 1.05rem;
-        font-weight: 700;
-        padding-bottom: 4px;
-        border-bottom: 2px solid var(--primary-color);
-        margin-bottom: 8px;
+            """
+        elif ui_mode == "guided":
+            extra = """
+    .ux-fit-card-meta {
+        font-size: 0.78rem;
+        opacity: 0.78;
+        margin-top: 2px;
     }
-        """
-    if ui_mode == "field":
-        return """
-    .step-bar { display: none !important; }
-    [data-testid="stMain"] button,
-    [data-testid="stMain"] [role="tab"] {
-        min-height: 48px !important;
-        font-size: 1.02rem !important;
-        font-weight: 600 !important;
-    }
-    [data-testid="stMain"] [data-baseweb="select"] > div {
-        min-height: 46px !important;
-    }
-    [data-testid="stMain"] label {
-        font-size: 0.98rem !important;
-    }
-    .field-gate-card {
-        border-radius: 12px;
-        padding: 14px 18px;
-        margin: 8px 0 14px 0;
-        border: 1px solid rgba(128, 128, 128, 0.3);
-        background: var(--secondary-background-color);
-    }
-    .field-gate-card.pass { border-left: 6px solid #16A34A; }
-    .field-gate-card.warn { border-left: 6px solid #D97706; }
-    .field-gate-card.fail { border-left: 6px solid #DC2626; }
-    .field-gate-card h3 { margin: 0 0 6px 0; font-size: 1.18rem; }
-        """
-    if ui_mode == "cockpit":
-        return """
-    .step-bar { display: none !important; }
-    .cockpit-topbar {
+            """
+        return f"""
+    .step-bar {{ display: none !important; }}
+    .ux-topbar {{
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 10px 14px;
-        margin: 6px 0 12px 0;
-        border-radius: 12px;
+        gap: 8px;
+        padding: 8px 14px;
+        margin: 0 0 10px 0;
+        border-radius: 10px;
         background: var(--secondary-background-color);
-        border: 1px solid rgba(128, 128, 128, 0.25);
-    }
-    .cockpit-pill {
+        border: 1px solid rgba(128, 128, 128, 0.24);
+    }}
+    .ux-mode-tag {{
+        font-size: 0.92rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }}
+    .ux-pill {{
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
+        gap: 5px;
+        padding: 3px 10px;
         border-radius: 999px;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         background: var(--background-color);
         border: 1px solid rgba(128, 128, 128, 0.28);
         font-variant-numeric: tabular-nums;
-    }
-    .cockpit-badge {
+    }}
+    .ux-badge {{
         display: inline-block;
         padding: 3px 10px;
         border-radius: 999px;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         font-weight: 700;
-    }
-    .cockpit-badge.pass {
+    }}
+    .ux-badge.pass {{
         background: rgba(22, 163, 74, 0.14);
         color: #15803D;
         border: 1px solid rgba(22, 163, 74, 0.35);
-    }
-    .cockpit-badge.warn {
+    }}
+    .ux-badge.warn {{
         background: rgba(217, 119, 6, 0.14);
         color: #B45309;
         border: 1px solid rgba(217, 119, 6, 0.35);
-    }
-    .cockpit-badge.fail {
+    }}
+    .ux-badge.fail {{
         background: rgba(220, 38, 38, 0.14);
         color: #B91C1C;
         border: 1px solid rgba(220, 38, 38, 0.35);
-    }
-    .cockpit-badge.exempt {
+    }}
+    .ux-badge.exempt {{
         background: rgba(37, 99, 235, 0.14);
         color: #1D4ED8;
         border: 1px solid rgba(37, 99, 235, 0.35);
-    }
-    .cockpit-progress {
+    }}
+    .ux-progress {{
         width: 100%;
         height: 8px;
         border-radius: 999px;
         background: rgba(128, 128, 128, 0.2);
         overflow: hidden;
         margin: 4px 0 8px 0;
-    }
-    .cockpit-progress > div {
+    }}
+    .ux-progress > div {{
         height: 100%;
         border-radius: 999px;
-    }
-    .cockpit-area-table {
+    }}
+    .ux-area-table {{
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.86rem;
+        font-size: 0.84rem;
         font-variant-numeric: tabular-nums;
-        margin: 6px 0 8px 0;
-    }
-    .cockpit-area-table td {
-        padding: 5px 8px;
+        margin: 4px 0 8px 0;
+    }}
+    .ux-area-table td {{
+        padding: 4px 6px;
         border-bottom: 1px solid rgba(128, 128, 128, 0.18);
-    }
-    .cockpit-area-table tr:last-child td { border-bottom: none; }
-    .cockpit-area-table td:last-child { text-align: right; font-weight: 700; }
-    .cockpit-stepper {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 8px;
-    }
+    }}
+    .ux-area-table tr:last-child td {{ border-bottom: none; }}
+    .ux-area-table td:last-child {{ text-align: right; font-weight: 700; }}
+    .ux-card-subtle {{
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.2);
+        font-size: 0.82rem;
+    }}
     [data-testid="stMainBlockContainer"],
-    section.main .block-container {
-        padding-top: 1.5rem !important;
-        padding-bottom: 2.5rem !important;
-    }
+    section.main .block-container {{
+        padding-top: 1.1rem !important;
+        padding-bottom: 2.2rem !important;
+    }}
+    {extra}
         """
     return ""
 
