@@ -17,7 +17,7 @@ import json
 import pytest
 
 from ui.ui_2d_section import build_section_svg
-from ui.ui_3d_viewer import build_geometry_payload
+from ui.ui_3d_viewer import build_geometry_payload, _embed_payload
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +89,38 @@ class TestBuildSectionSvg:
         assert "A2 = 2222 mm²" in svg
         assert "A3 = 333 mm²" in svg
         assert "A4 = 4444 mm²" in svg
+
+    def test_hud_shows_fitting_specific_calculations(self):
+        pad_ar = dict(_AR, P_MPa=7.0, Stress_Ratio=0.45, d_ratio=0.448, W_p=42.5,
+                      overall_pass=True, sif={"ii": 1.65, "io": 1.42},
+                      min_welds={"w_inner_min": 6.35})
+        svg_pad = build_section_svg(_RUN, _BRANCH, pad_ar, "REINFORCING PAD",
+                                    _PAD_YES, _WELD, 90.0)
+        assert "UYGUN / PASS" in svg_pad
+        assert "A_req=150 mm²" in svg_pad
+        assert "W_p=42.5 mm" in svg_pad
+        assert "weep" in svg_pad
+
+        exempt_ar = dict(_AR, is_exempt=True, overall_pass=True)
+        svg_olet = build_section_svg(_RUN, _BRANCH, exempt_ar, "WELDOLET / SOCKOLET / OLET",
+                                     _PAD_NO, _WELD, 90.0)
+        assert "MUAF / STANDART ÜRÜN" in svg_olet
+        assert "MSS SP-97" in svg_olet
+
+        ht_ar = dict(pad_ar, op_type="Hot Tap", overall_pass=False,
+                     hot_tap={"P_safe_MPa": 4.2, "t_eff_mm": 9.8, "d_pen_mm": 2.0, "pass": False, "derating_pct": 18.0})
+        svg_ht = build_section_svg(_RUN, _BRANCH, ht_ar, "SPLIT TEE",
+                                   _PAD_YES, _WELD, 90.0)
+        assert "YETERSİZ / KONTROL" in svg_ht
+        assert "Hot Tap [FAIL]" in svg_ht
+        assert "P_safe=4.20 MPa" in svg_ht
+
+    def test_tilted_branch_45_deg_renders_cleanly(self):
+        svg = build_section_svg(_RUN, _BRANCH, dict(_AR, branch_angle_deg=45.0),
+                                "REINFORCING PAD", _PAD_YES, _WELD, 45.0)
+        assert svg.startswith("<svg")
+        assert "β = 45°" in svg
+        assert "<polyline " in svg
 
 
 # ---------------------------------------------------------------------------
@@ -168,3 +200,23 @@ class TestBuildGeometryPayload:
         assert payload["fit"]["has_pad"] is True
         assert payload["fit"]["t_pad"] == 8.0
         assert payload["fit"]["r_pad"] == pytest.approx(175.0)
+
+    def test_payload_includes_calc_hud_and_fixed_3d_geometry(self):
+        ar = dict(_AR, P_MPa=6.8, Stress_Ratio=0.52, d_ratio=0.45, overall_pass=True,
+                  sif={"ii": 1.8, "io": 1.5}, min_welds={"w_inner_min": 6.4, "w_outer_min": 6.4, "t_c_min": 4.5},
+                  hot_tap={"P_safe_MPa": 7.5, "t_eff_mm": 10.0, "d_pen_mm": 2.0, "pass": True, "derating_pct": 12.0})
+        payload = build_geometry_payload(_RUN, _BRANCH, ar, "SPLIT TEE", _PAD_YES, _WELD, 90.0)
+        assert payload["calc"]["overall_pass"] is True
+        assert payload["calc"]["stress_ratio"] == pytest.approx(0.52)
+        assert payload["calc"]["sif"]["ii"] == pytest.approx(1.8)
+        assert payload["calc"]["hot_tap"]["P_safe_MPa"] == pytest.approx(7.5)
+        html = _embed_payload(payload)
+        assert "calcHud" in html
+        assert "ptOnBoss" in html
+        assert "Math.PI/2 + a0" in html
+        assert "shadeQuad" in html
+        assert "addBranchFlange" in html
+        assert "addWeldRings" in html
+        assert "branchSBot" in html
+        assert "sTopBranch" in html
+        assert "overlaps(" in html

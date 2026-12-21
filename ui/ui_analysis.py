@@ -362,7 +362,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 pad_p, weld_l, branch_angle_deg,
                 width_px=860,
             )
-            st.components.v1.html(svg_2d, height=560, scrolling=False)
+            st.components.v1.html(svg_2d, height=660, scrolling=False)
         except Exception as e:
             st.warning(f"2D Kesit şeması çizilirken hata oluştu: {e}")
 
