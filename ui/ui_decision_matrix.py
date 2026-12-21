@@ -298,6 +298,70 @@ FITTING_CHARACTERISTICS = {
         "stress_suitable": "≤ 20%",
         "d_ratio_suitable": "Tüm aralık",
     },
+    "FULL ENCIRCLEMENT SPLIT TEE": {
+        "cost": "$$$$",
+        "fabrication": "Fabrika / Kaynak",
+        "installation": "Kaynak gerekli",
+        "advantages": [
+            "Tam çevresel takviye ile maksimum dayanım",
+            "Canlı hat (Hot Tap) operasyonlarına uygun",
+            "Yüksek stres ve büyük branşmanlarda güvenli",
+        ],
+        "disadvantages": [
+            "Yüksek malzeme ve işçilik maliyeti",
+            "Çevresel ve boyuna kaynak NDT kontrolü gerektirir",
+        ],
+        "stress_suitable": "> 50%",
+        "d_ratio_suitable": "> 50%",
+    },
+    "WELDOLET / PAD / FABRICATED BRANCH": {
+        "cost": "$$",
+        "fabrication": "Düşük / Orta",
+        "installation": "Kaynak gerekli",
+        "advantages": [
+            "Ekonomik ve esnek seçenek",
+            "Küçük çaplı branşmanlarda hızlı uygulama",
+            "Orta stres seviyesinde yeterli dayanım",
+        ],
+        "disadvantages": [
+            "Yüksek stres + büyük çapta yetersiz kalabilir",
+            "Kaynak ve NDT kalitesi kritiktir",
+        ],
+        "stress_suitable": "20–50%",
+        "d_ratio_suitable": "≤ 25%",
+    },
+    "WELDING TEE / PAD / WELDOLET": {
+        "cost": "$$$",
+        "fabrication": "Orta",
+        "installation": "Kaynak gerekli",
+        "advantages": [
+            "Orta stres ve orta çapta dengeli performans",
+            "Farklı tedarik alternatifleri sunar",
+            "ASME B31.8 Table 831.4.2-1 ile uyumlu",
+        ],
+        "disadvantages": [
+            "d/D > %50 olduğunda ilave değerlendirme gerekir",
+            "Pad uygulamasında çift kaynak kontrolü gerekir",
+        ],
+        "stress_suitable": "20–50%",
+        "d_ratio_suitable": "25–50%",
+    },
+    "SOCKOLET (MSS SP-97, ≤ NPS 2)": {
+        "cost": "$$",
+        "fabrication": "Fabrika ürünü",
+        "installation": "Soket kaynak",
+        "advantages": [
+            "Entegre takviyeli MSS SP-97 gövde",
+            "Küçük çaplarda (≤ NPS 2) kompakt ve güvenilir",
+            "Hızlı hizalama ve montaj",
+        ],
+        "disadvantages": [
+            "Yalnızca ≤ NPS 2 çap aralığıyla sınırlı",
+            "Titresim ve yorulma altında soket kökü hassastır",
+        ],
+        "stress_suitable": "≤ 50%",
+        "d_ratio_suitable": "≤ NPS 2",
+    },
 }
 
 # English counterpart of FITTING_CHARACTERISTICS (same keys, translated values).
@@ -384,6 +448,70 @@ FITTING_CHARACTERISTICS_EN = {
         ],
         "stress_suitable": "≤ 20%",
         "d_ratio_suitable": "All range",
+    },
+    "FULL ENCIRCLEMENT SPLIT TEE": {
+        "cost": "$$$$",
+        "fabrication": "Factory / Welded",
+        "installation": "Welding required",
+        "advantages": [
+            "Maximum strength with full encirclement",
+            "Suitable for live Hot Tap operations",
+            "Safe for high stress and large branches",
+        ],
+        "disadvantages": [
+            "High material and labor cost",
+            "Requires circumferential and longitudinal weld NDT",
+        ],
+        "stress_suitable": "> 50%",
+        "d_ratio_suitable": "> 50%",
+    },
+    "WELDOLET / PAD / FABRICATED BRANCH": {
+        "cost": "$$",
+        "fabrication": "Low / Medium",
+        "installation": "Welding required",
+        "advantages": [
+            "Cost-effective and flexible option",
+            "Fast installation for small branches",
+            "Adequate strength at moderate stress",
+        ],
+        "disadvantages": [
+            "Not suitable for high stress + large branch",
+            "Weld and NDT quality are critical",
+        ],
+        "stress_suitable": "20–50%",
+        "d_ratio_suitable": "≤ 25%",
+    },
+    "WELDING TEE / PAD / WELDOLET": {
+        "cost": "$$$",
+        "fabrication": "Medium",
+        "installation": "Welding required",
+        "advantages": [
+            "Balanced performance at moderate stress and size",
+            "Multiple procurement options",
+            "Compliant with ASME B31.8 Table 831.4.2-1",
+        ],
+        "disadvantages": [
+            "Additional evaluation required when d/D > 50%",
+            "Dual-weld inspection required for pads",
+        ],
+        "stress_suitable": "20–50%",
+        "d_ratio_suitable": "25–50%",
+    },
+    "SOCKOLET (MSS SP-97, ≤ NPS 2)": {
+        "cost": "$$",
+        "fabrication": "Factory product",
+        "installation": "Socket weld",
+        "advantages": [
+            "Integrally reinforced MSS SP-97 body",
+            "Compact and reliable for small bores (≤ NPS 2)",
+            "Fast fit-up and alignment",
+        ],
+        "disadvantages": [
+            "Limited to ≤ NPS 2 branch sizes",
+            "Socket weld root is sensitive to vibration/fatigue",
+        ],
+        "stress_suitable": "≤ 50%",
+        "d_ratio_suitable": "≤ NPS 2",
     },
 }
 
@@ -624,12 +752,19 @@ def create_fitting_comparison_table(recommendations):
 
     table_data = []
     chars_map = _fitting_characteristics()
-    
+    default_chars = {
+        "cost": "-",
+        "fabrication": "-",
+        "installation": t("dm.fallback_install", "Kaynak / Üretici talimatı"),
+        "stress_suitable": "-",
+        "d_ratio_suitable": "-",
+    }
+
     for fitting_type in sorted(fitting_types):
-        if fitting_type not in chars_map:
+        if not fitting_type:
             continue
-        
-        chars = chars_map[fitting_type]
+
+        chars = chars_map.get(fitting_type, default_chars)
         table_data.append({
             t("dm.col_fitting_type", "Fitting Tipi"): fitting_type,
             t("ux3.col_priority", "Öncelik"): prio_labels.get(priority_by_type.get(fitting_type, ""), "-"),
@@ -639,7 +774,7 @@ def create_fitting_comparison_table(recommendations):
             t("dm.col_stress_range", "Stres Aralığı"): chars["stress_suitable"],
             t("dm.col_d_ratio_range", "d/D Aralığı"): chars["d_ratio_suitable"],
         })
-    
+
     return table_data
 
 

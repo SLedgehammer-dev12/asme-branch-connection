@@ -122,6 +122,63 @@ class TestBuildSectionSvg:
         assert "β = 45°" in svg
         assert "<polyline " in svg
 
+    @pytest.mark.parametrize(
+        "run,branch,pad,label",
+        [
+            ({"OD_mm": 168.3, "WT_mm": 7.1, "NPS": "6"}, {"OD_mm": 60.3, "WT_mm": 3.9, "NPS": "2"},
+             {"has_pad": True, "T_pad": 6.0, "D_pad": 120.0}, "6x2"),
+            (_RUN, _BRANCH, _PAD_YES, "24x10"),
+            ({"OD_mm": 1219.2, "WT_mm": 19.1, "NPS": "48"}, {"OD_mm": 609.6, "WT_mm": 14.3, "NPS": "24"},
+             {"has_pad": True, "T_pad": 16.0, "D_pad": 900.0}, "48x24"),
+        ],
+    )
+    def test_no_overlapping_callouts_dimensions_or_legend(self, run, branch, pad, label):
+        import re
+
+        ar = dict(
+            _AR,
+            wt_h_net=run["WT_mm"] * 0.9,
+            wt_b_net=branch["WT_mm"] * 0.9,
+            t_h_mm=run["WT_mm"] * 0.45,
+            t_b_mm=branch["WT_mm"] * 0.45,
+            d_hole=branch["OD_mm"],
+            L_eff=max(20.0, run["WT_mm"] * 2.2),
+        )
+        svg = build_section_svg(run, branch, ar, "REINFORCING PAD", pad, _WELD, 90.0)
+        texts = [
+            (float(m.group(1)), float(m.group(2)), m.group(3))
+            for m in re.finditer(r'<text[^>]*x="([0-9.-]+)"[^>]*y="([0-9.-]+)"[^>]*>([^<]+)</text>', svg)
+        ]
+
+        # Right-column A1-A4 + WT_b callouts must be separated vertically >= 14 px
+        right_callouts = sorted(
+            y for _, y, txt in texts
+            if re.match(r"^(A[1-4]|WT_b) = [0-9]", txt)
+        )
+        assert len(right_callouts) == 5, f"{label}: missing right callouts: {right_callouts}"
+        for y0, y1 in zip(right_callouts, right_callouts[1:]):
+            assert (y1 - y0) >= 14.0, f"{label}: right callouts overlap ({y0:.1f} vs {y1:.1f})"
+
+        # d_hole and D_pad must be separated vertically >= 18 px
+        y_dh = next(y for _, y, txt in texts if txt.startswith("d_hole ="))
+        y_dp = next(y for _, y, txt in texts if txt.startswith("D_pad ="))
+        assert abs(y_dp - y_dh) >= 18.0, f"{label}: d_hole/D_pad overlap ({y_dh:.1f} vs {y_dp:.1f})"
+
+        # Legend items on the same row must not overlap horizontally
+        leg_items = [
+            (x, y, txt) for x, y, txt in texts
+            if re.match(r"^A[1-4] = [a-z]", txt)
+        ]
+        assert len(leg_items) == 4
+        by_row = {}
+        for x, y, txt in leg_items:
+            by_row.setdefault(round(y), []).append((x, txt))
+        for row_y, items in by_row.items():
+            items.sort()
+            for (x0, t0), (x1, _t1) in zip(items, items[1:]):
+                est_end = x0 + len(t0) * 5.2
+                assert x1 >= est_end, f"{label}: legend overlap at row y={row_y}: {t0!r} ends ~{est_end:.1f} > {x1:.1f}"
+
 
 # ---------------------------------------------------------------------------
 # ui_3d_viewer.build_geometry_payload

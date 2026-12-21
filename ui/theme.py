@@ -44,6 +44,7 @@ UI_MODES: Dict[str, str] = {
     "wizard": "theme.mode_wizard",
     "studio": "theme.mode_studio",
     "field": "theme.mode_field",
+    "cockpit": "theme.mode_cockpit",
 }
 
 _UI_MODE_FALLBACKS: Dict[str, str] = {
@@ -51,6 +52,7 @@ _UI_MODE_FALLBACKS: Dict[str, str] = {
     "wizard": "Kılavuzlu Sihirbaz",
     "studio": "Canlı CAD Stüdyosu",
     "field": "Saha / Tablet Modu",
+    "cockpit": "Bölünmüş Kokpit (Önizleme B)",
 }
 
 UI_MODE_LABELS: Dict[str, str] = {
@@ -58,6 +60,7 @@ UI_MODE_LABELS: Dict[str, str] = {
     "wizard": "Kılavuzlu Sihirbaz / Guided Wizard",
     "studio": "Canlı CAD Stüdyosu / Live CAD Studio",
     "field": "Saha / Tablet Modu (Field)",
+    "cockpit": "Bölünmüş Kokpit (Önizleme B) / Split Cockpit",
 }
 
 _STATE_KEY = "theme_mode"
@@ -202,6 +205,96 @@ def _mode_css(ui_mode: str) -> str:
     .field-gate-card.warn { border-left: 6px solid #D97706; }
     .field-gate-card.fail { border-left: 6px solid #DC2626; }
     .field-gate-card h3 { margin: 0 0 6px 0; font-size: 1.18rem; }
+        """
+    if ui_mode == "cockpit":
+        return """
+    .step-bar { display: none !important; }
+    .cockpit-topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        margin: 6px 0 12px 0;
+        border-radius: 12px;
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.25);
+    }
+    .cockpit-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        background: var(--background-color);
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        font-variant-numeric: tabular-nums;
+    }
+    .cockpit-badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+    .cockpit-badge.pass {
+        background: rgba(22, 163, 74, 0.14);
+        color: #15803D;
+        border: 1px solid rgba(22, 163, 74, 0.35);
+    }
+    .cockpit-badge.warn {
+        background: rgba(217, 119, 6, 0.14);
+        color: #B45309;
+        border: 1px solid rgba(217, 119, 6, 0.35);
+    }
+    .cockpit-badge.fail {
+        background: rgba(220, 38, 38, 0.14);
+        color: #B91C1C;
+        border: 1px solid rgba(220, 38, 38, 0.35);
+    }
+    .cockpit-badge.exempt {
+        background: rgba(37, 99, 235, 0.14);
+        color: #1D4ED8;
+        border: 1px solid rgba(37, 99, 235, 0.35);
+    }
+    .cockpit-progress {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.2);
+        overflow: hidden;
+        margin: 4px 0 8px 0;
+    }
+    .cockpit-progress > div {
+        height: 100%;
+        border-radius: 999px;
+    }
+    .cockpit-area-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.86rem;
+        font-variant-numeric: tabular-nums;
+        margin: 6px 0 8px 0;
+    }
+    .cockpit-area-table td {
+        padding: 5px 8px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+    }
+    .cockpit-area-table tr:last-child td { border-bottom: none; }
+    .cockpit-area-table td:last-child { text-align: right; font-weight: 700; }
+    .cockpit-stepper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    [data-testid="stMainBlockContainer"],
+    section.main .block-container {
+        padding-top: 1.5rem !important;
+        padding-bottom: 2.5rem !important;
+    }
         """
     return ""
 

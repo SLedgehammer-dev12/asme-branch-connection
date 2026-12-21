@@ -39,3 +39,22 @@ def test_comparison_table_includes_priority_column():
     row = table[0]
     assert "Öncelik" in row
     assert row["Öncelik"] == "Birincil"
+
+
+def test_comparison_table_covers_all_engine_types_and_fallback():
+    all_types = [
+        "WELDOLET / PAD / SADDLE",
+        "WELDING TEE / PAD / SADDLE / WELDOLET",
+        "FULL ENCIRCLEMENT SPLIT TEE",
+        "FACTORY WELDING TEE (B16.9)",
+        "FULL ENCIRCLEMENT SLEEVE/TEE",
+        "WELDOLET / PAD / FABRICATED BRANCH",
+        "WELDING TEE / PAD / WELDOLET",
+        "FABRICATED BRANCH / OLET / TEE",
+        "SOCKOLET (MSS SP-97, ≤ NPS 2)",
+        "UNKNOWN CUSTOM FITTING TYPE",
+    ]
+    recs = [{"Type": t_name, "Priority": "Recommended"} for t_name in all_types]
+    table = create_fitting_comparison_table(recs)
+    returned_types = {row["Fitting Tipi"] for row in table}
+    assert returned_types == set(all_types)

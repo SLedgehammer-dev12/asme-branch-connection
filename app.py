@@ -24,7 +24,12 @@ import engine
 import fitting_database as db
 from ui.ui_update import render_update_section
 from ui.theme import apply_theme, render_theme_selector, get_ui_mode
-from ui.ui_modes import render_wizard_mode, render_studio_mode, render_field_mode
+from ui.ui_modes import (
+    render_cockpit_mode,
+    render_field_mode,
+    render_studio_mode,
+    render_wizard_mode,
+)
 from logs.logbook_manager import LogbookManager
 
 def _apply_pipe_widget_state(data, std_key, grade_key, nps_key, wt_key, seam_key):
@@ -528,6 +533,7 @@ else:
         "wizard": render_wizard_mode,
         "studio": render_studio_mode,
         "field": render_field_mode,
+        "cockpit": render_cockpit_mode,
     }
     _mode_fn = _mode_dispatch.get(_active_ui_mode, render_wizard_mode)
     tech_tuple, run_data, branch_data, d_hole_type = _mode_fn(

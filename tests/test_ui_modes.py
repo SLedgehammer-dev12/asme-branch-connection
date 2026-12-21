@@ -58,7 +58,7 @@ def test_build_field_safety_summary_hot_tap_and_normal():
     assert gate_fail["burn_through_risk"] is True
 
 
-@pytest.mark.parametrize("mode", ["wizard", "studio", "field"])
+@pytest.mark.parametrize("mode", ["wizard", "studio", "field", "cockpit"])
 def test_ui_modes_render_without_exception(mode):
     at = AppTest.from_file(APP_PATH, default_timeout=60)
     at.session_state["ui_layout_mode"] = mode
