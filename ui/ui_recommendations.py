@@ -379,7 +379,8 @@ def render_step2_recommendations(
                         f"**{clause_info['id']}** - {clause_info['title']}",
                         expanded=False
                     ):
-                        st.markdown(f"{t('recs.lbl_description', '**Açıklama:**\n')}{clause_info['description']}")
+                        _desc_lbl = t("recs.lbl_description", "**Açıklama:**\n")
+                        st.markdown(f"{_desc_lbl}{clause_info['description']}")
                         clause_note = get_clause_note(clause_trace, clause_info["id"])
                         if clause_note:
                             st.markdown(t("ux2.clause_why", "Neden: {note}", note=clause_note))
