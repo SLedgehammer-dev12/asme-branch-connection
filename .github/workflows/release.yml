@@ -305,6 +305,12 @@ jobs:
           ### 📦 Dosya Adlandırma:
           Tüm paketler sürüm numarasını içerir: `ASME_Branch_Connection_<tag>_<platform>.<uzanti>`
 
+          ### ✨ V3.8.1 Yenilikleri:
+          * **Motor & Standart Düzeltmeleri:** Kesirli NPS (`2 1/2`, `3 1/2`), açılı Split Tee `d_opening`, Hot Tap `E_h` & `P_safe`, NACE sertlik kontrolü, `overall_pass` birleşik güvenlik kapısı, RMS hidrotest & akış uyarıları.
+          * **UI & Birim Düzeltmeleri:** Step 3 `analysis_eng_kwargs` veri akışı, Imperial birim ölçekleme, raporlama ve görsel düzeltmeleri.
+          * **Güvenlik, Paketleme & Temizlik:** Atomik logbook I/O, güncelleme denetleyicisi ve PyInstaller paketleme sertleştirmesi, ölü kod/asset temizliği, gereksiz bağımlılıkların kaldırılması.
+          * **Kapsam:** 691 otomatik test.
+
           ### ✨ V3.8.0 Yenilikleri:
           * **Mimari — Raporlama Katmanı:** `generate_html_report` motordan çıkarıldı; HTML ve PDF üreticileri bağımsız **`reporting/`** paketinde (`reporting/html.py`, `reporting/pdf.py`). `engine` artık yalnızca ince bir sarmalayıcı içerir; geriye uyumluluk korunur.
           * **i18n (Türkçe / İngilizce):** `locales/tr.json` + `locales/en.json` sözlükleri ve `i18n.py` (`t()`); sidebar'dan dil seçimi. Eksik anahtar otomatik olarak Türkçe'ye düşer.
