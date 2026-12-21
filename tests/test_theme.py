@@ -40,3 +40,15 @@ def test_get_theme_mode_defaults_without_session(monkeypatch):
     assert theme.get_theme_mode() == "system"
     monkeypatch.setattr(theme.st, "session_state", {"theme_mode": "dark"}, raising=False)
     assert theme.get_theme_mode() == "dark"
+
+
+def test_ui_modes_and_mode_specific_css(monkeypatch):
+    assert set(theme.UI_MODES.keys()) == {"classic", "wizard", "studio", "field"}
+    monkeypatch.setattr(theme.st, "session_state", {}, raising=False)
+    assert theme.get_ui_mode() == "classic"
+    monkeypatch.setattr(theme.st, "session_state", {"ui_layout_mode": "studio"}, raising=False)
+    assert theme.get_ui_mode() == "studio"
+
+    assert "wizard-stepper" in theme.build_css("green", "wizard")
+    assert "studio-kpi-strip" in theme.build_css("blue", "studio")
+    assert "field-gate-card" in theme.build_css("orange", "field")

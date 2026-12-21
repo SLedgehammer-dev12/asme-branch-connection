@@ -23,7 +23,8 @@ from units import temp_c_to_f, length_mm_to_in, pressure_from_mpa
 import engine
 import fitting_database as db
 from ui.ui_update import render_update_section
-from ui.theme import apply_theme, render_theme_selector
+from ui.theme import apply_theme, render_theme_selector, get_ui_mode
+from ui.ui_modes import render_wizard_mode, render_studio_mode, render_field_mode
 from logs.logbook_manager import LogbookManager
 
 def _apply_pipe_widget_state(data, std_key, grade_key, nps_key, wt_key, seam_key):
@@ -201,214 +202,188 @@ with st.expander(t("ux5.howto_title", "ℹ️ 3 adımda kullanım ve terimler"),
 - **MAOP:** İzin verilen maksimum işletme basıncı.
 - **Hot Tap:** Basınçlı hat üzerinde canlı bağlantı."""))
 
-# Tema (config + merkezî CSS) — içerikten önce uygulanır
+# Tema ve arayüz modu (config + merkezî CSS) — içerikten önce uygulanır
 apply_theme()
+_active_ui_mode = get_ui_mode()
 
-run_data = st.session_state.run_data
-branch_data = st.session_state.branch_data
 
-# --- BÖLÜM 1: PARAMETRE GİRİŞİ (tek sayfa — her zaman görünür) ---
-st.markdown('<div id="step-1"></div>', unsafe_allow_html=True)
-st.header(t("app.step1_header"))
-st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
+def _render_sidebar(
+    design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+    mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+    facility_type, seam_type, location_class,
+    hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+    sb_run_data, sb_branch_data,
+):
+    """Sidebar: ayarlar, JSON veri kaydet/yükle, logbook, tema/mod seçici ve güncelleme."""
+    with st.sidebar:
+        render_sidebar_settings()
 
-with st.expander(t("inputs.section_title"), expanded=True):
-    (
-        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
-        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
-        facility_type, seam_type, location_class,
-        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing
-    ) = render_technical_inputs()
+        st.markdown("---")
+        st.header(t("sidebar.data_mgmt"))
 
-# --- SIDEBAR: AYARLAR, VERİ, LOGBOOK, TEMA, GÜNCELLEME ---
-with st.sidebar:
-    # Global proje ayarları (birim sistemi)
-    render_sidebar_settings()
+        if st.button("Girdileri Kaydet"):
+            data = {
+                "design_temp": design_temp,
+                "op_type": op_type,
+                "P_val": P_val,
+                "P_unit": P_unit,
+                "F": F,
+                "E": E,
+                "T_factor": T_factor,
+                "CA_mm": CA_mm,
+                "mill_tol_percent": mill_tol_percent,
+                "thickness_basis": thickness_basis,
+                "branch_angle_deg": branch_angle_deg,
+                "is_sour_service": is_sour_service,
+                "facility_type": facility_type,
+                "seam_type": seam_type,
+                "location_class": location_class,
+                "hot_tap_flow_ms": hot_tap_flow_ms,
+                "hot_tap_fluid": hot_tap_fluid,
+                "hot_tap_d_pen_mm": hot_tap_d_pen_mm,
+                "sleeve_pressure_containing": sleeve_pressure_containing,
+                "d_hole_type": st.session_state.get("d_hole_type", "ID"),
+                "run_data": sb_run_data,
+                "branch_data": sb_branch_data,
+            }
+            json_data = json.dumps(data, indent=4, ensure_ascii=False)
+            st.download_button(
+                label="JSON Dosyasını İndir",
+                data=json_data,
+                file_name="pipeline_inputs.json",
+                mime="application/json",
+                key="download_json",
+            )
 
-    st.markdown("---")
-    st.header(t("sidebar.data_mgmt"))
-
-    # Kaydet
-    if st.button("Girdileri Kaydet"):
-        data = {
-            "design_temp": design_temp,
-            "op_type": op_type,
-            "P_val": P_val,
-            "P_unit": P_unit,
-            "F": F,
-            "E": E,
-            "T_factor": T_factor,
-            "CA_mm": CA_mm,
-            "mill_tol_percent": mill_tol_percent,
-            "thickness_basis": thickness_basis,
-            "branch_angle_deg": branch_angle_deg,
-            "is_sour_service": is_sour_service,
-            "facility_type": facility_type,
-            "seam_type": seam_type,
-            "location_class": location_class,
-            "hot_tap_flow_ms": hot_tap_flow_ms,
-            "hot_tap_fluid": hot_tap_fluid,
-            "hot_tap_d_pen_mm": hot_tap_d_pen_mm,
-            "sleeve_pressure_containing": sleeve_pressure_containing,
-            "d_hole_type": st.session_state.get("d_hole_type", "ID"),
-            "run_data": run_data,
-            "branch_data": branch_data
-        }
-        json_data = json.dumps(data, indent=4, ensure_ascii=False)
-        st.download_button(
-            label="JSON Dosyasını İndir",
-            data=json_data,
-            file_name="pipeline_inputs.json",
-            mime="application/json",
-            key="download_json"
-        )
-
-    # Yükle
-    uploaded_file = st.file_uploader("JSON Dosyası Yükle", type="json")
-    if uploaded_file is not None and st.button("Girdileri Yükle"):
-        if getattr(uploaded_file, "size", 0) > 2 * 1024 * 1024:
-            st.error("Dosya boyutu 2 MB sınırını aşıyor.")
-        else:
-            try:
-                data = json.load(uploaded_file)
-                sanitized, errors = validate_saved_inputs(data)
-                if errors:
-                    st.error(" ".join(errors))
-                else:
-                    st.session_state.saved_inputs = sanitized
-                    st.session_state.step = 1
-                    st.session_state.dm_results = None
-                    st.session_state.analysis_results = None
-                    st.rerun()
-            except json.JSONDecodeError:
-                st.error("Geçersiz JSON dosyası.")
-
-    st.markdown("---")
-    st.header(t("sidebar.logbook"))
-
-    # Logbook Summary
-    summary = st.session_state.logbook.get_summary()
-    st.metric("Toplam Çalışma", summary["total_runs"])
-    st.metric("Başarı Oranı", f"{summary['success_rate']:.1f}%")
-
-    if summary["total_runs"] > 0:
-        _status_labels = {
-            "OK": t("ux4.status_ok", "Uygun"),
-            "WARNING": t("ux4.status_warning", "Uyarılı"),
-            "FAIL": t("ux4.status_fail", "Uygun Değil"),
-        }
-        with st.expander(t("ux4.log_title", "Son 5 Çalışma ({total} toplam)", total=summary["total_runs"]), expanded=False):
-            for entry in summary["recent_runs"]:
-                _raw_status = str(entry['status'])
-                _status_label = _status_labels.get(_raw_status, escape(_raw_status))
-                with st.expander(f"📅 {entry['timestamp'][:10]} - {_status_label}"):
-                    st.write(f"**{t('ux4.log_pressure', 'Basınç')}:** {escape(str(entry['pressure']))} {escape(str(entry.get('pressure_unit', P_unit)))}")
-                    st.write(f"**{t('ux4.log_temp', 'Tasarım Sıcaklığı')}:** {escape(str(entry['design_temp']))}°C")
-                    st.write(f"**{t('ux4.log_status', 'Durum')}:** {_status_label}")
-                    if entry.get("analysis_result"):
-                        st.write(f"**{t('ux4.log_recs', 'Öneriler')}:** {len(entry['analysis_result'].get('Recommendations', []))}")
-                    if st.button(t("ux4.log_load", "Bu çalışmanın girdilerini forma yükle"), key=f"load_entry_{entry['timestamp']}", help=t("ux4.log_load_help", "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.")):
-                        raw_entry_inputs = {
-                            "design_temp": entry.get("design_temp"),
-                            "op_type": entry.get("analysis_result", {}).get("op_type", op_type),
-                            "P_val": entry.get("pressure"),
-                            "P_unit": entry.get("pressure_unit", P_unit),
-                            "F": entry.get("design_factors", {}).get("F", F),
-                            "E": entry.get("design_factors", {}).get("E", E),
-                            "T_factor": entry.get("design_factors", {}).get("T", T_factor),
-                            "CA_mm": entry.get("corrosion_allowance", CA_mm),
-                            "run_data": entry.get("run_fitting_data"),
-                            "branch_data": entry.get("branch_fitting_data"),
-                        }
-                        sanitized_entry, _ = validate_saved_inputs(raw_entry_inputs)
-                        st.session_state.saved_inputs = sanitized_entry
+        uploaded_file = st.file_uploader("JSON Dosyası Yükle", type="json")
+        if uploaded_file is not None and st.button("Girdileri Yükle"):
+            if getattr(uploaded_file, "size", 0) > 2 * 1024 * 1024:
+                st.error("Dosya boyutu 2 MB sınırını aşıyor.")
+            else:
+                try:
+                    data = json.load(uploaded_file)
+                    sanitized, errors = validate_saved_inputs(data)
+                    if errors:
+                        st.error(" ".join(errors))
+                    else:
+                        st.session_state.saved_inputs = sanitized
                         st.session_state.step = 1
                         st.session_state.dm_results = None
                         st.session_state.analysis_results = None
                         st.rerun()
+                except json.JSONDecodeError:
+                    st.error("Geçersiz JSON dosyası.")
 
-    # Logbook Actions
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("Kaydet", key="save_to_logbook", width="stretch"):
-            if run_data and branch_data and st.session_state.dm_results:
-                try:
-                    entry = st.session_state.logbook.add_run(
-                        design_temp=design_temp,
-                        pressure=P_val,
-                        pressure_unit=P_unit,
-                        design_factors={"F": F, "E": E, "T": T_factor},
-                        corrosion_allowance=CA_mm,
-                        run_fitting_data=run_data,
-                        branch_fitting_data=branch_data,
-                        analysis_result=st.session_state.dm_results,
-                        status=st.session_state.dm_results.get("status", "OK")
-                    )
-                    st.success("Kaydedildi!")
-                except Exception as e:
-                    logging.getLogger(__name__).warning("Logbook kayit hatasi: %s", e)
-                    st.error("Logbook kaydı başarısız oldu. Ayrıntılar loglarda.")
-            else:
-                st.warning("Analiz henüz mevcut değil.")
+        st.markdown("---")
+        st.header(t("sidebar.logbook"))
 
-    with col2:
-        if st.button("Temizle", key="clear_logbook", width="stretch"):
-            if st.session_state.logbook.clear():
-                st.success("Temizlendi!")
-            else:
-                st.error("Temizlenemedi.")
+        summary = st.session_state.logbook.get_summary()
+        st.metric("Toplam Çalışma", summary["total_runs"])
+        st.metric("Başarı Oranı", f"{summary['success_rate']:.1f}%")
 
-    # Export/Import
-    if st.session_state.logbook.get_entry_count() > 0:
-        st.divider()
-        st.subheader("📤/📥 Dosya İşlemleri")
+        if summary["total_runs"] > 0:
+            _status_labels = {
+                "OK": t("ux4.status_ok", "Uygun"),
+                "WARNING": t("ux4.status_warning", "Uyarılı"),
+                "FAIL": t("ux4.status_fail", "Uygun Değil"),
+            }
+            with st.expander(t("ux4.log_title", "Son 5 Çalışma ({total} toplam)", total=summary["total_runs"]), expanded=False):
+                for entry in summary["recent_runs"]:
+                    _raw_status = str(entry['status'])
+                    _status_label = _status_labels.get(_raw_status, escape(_raw_status))
+                    with st.expander(f"📅 {entry['timestamp'][:10]} - {_status_label}"):
+                        st.write(f"**{t('ux4.log_pressure', 'Basınç')}:** {escape(str(entry['pressure']))} {escape(str(entry.get('pressure_unit', P_unit)))}")
+                        st.write(f"**{t('ux4.log_temp', 'Tasarım Sıcaklığı')}:** {escape(str(entry['design_temp']))}°C")
+                        st.write(f"**{t('ux4.log_status', 'Durum')}:** {_status_label}")
+                        if entry.get("analysis_result"):
+                            st.write(f"**{t('ux4.log_recs', 'Öneriler')}:** {len(entry['analysis_result'].get('Recommendations', []))}")
+                        if st.button(t("ux4.log_load", "Bu çalışmanın girdilerini forma yükle"), key=f"load_entry_{entry['timestamp']}", help=t("ux4.log_load_help", "Basınç, faktörler ve boru geometrisini forma geri yükler; sonuçlar yeniden hesaplanır.")):
+                            raw_entry_inputs = {
+                                "design_temp": entry.get("design_temp"),
+                                "op_type": entry.get("analysis_result", {}).get("op_type", op_type),
+                                "P_val": entry.get("pressure"),
+                                "P_unit": entry.get("pressure_unit", P_unit),
+                                "F": entry.get("design_factors", {}).get("F", F),
+                                "E": entry.get("design_factors", {}).get("E", E),
+                                "T_factor": entry.get("design_factors", {}).get("T", T_factor),
+                                "CA_mm": entry.get("corrosion_allowance", CA_mm),
+                                "run_data": entry.get("run_fitting_data"),
+                                "branch_data": entry.get("branch_fitting_data"),
+                            }
+                            sanitized_entry, _ = validate_saved_inputs(raw_entry_inputs)
+                            st.session_state.saved_inputs = sanitized_entry
+                            st.session_state.step = 1
+                            st.session_state.dm_results = None
+                            st.session_state.analysis_results = None
+                            st.rerun()
+
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("Logbook'u Dışa Aktar", key="export_logbook"):
-                output_path = f"logs/project_logbook_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-                if st.session_state.logbook.export_to_file(output_path):
-                    st.success(f"Logbook dışa aktarıldı: {output_path}")
-                else:
-                    st.error("Logbook dışa aktarılamadı.")
-        with col2:
-            uploaded_logbook = st.file_uploader("Logbook Dosyası Yükle", type="json")
-            if uploaded_logbook is not None and st.button("Logbook'u İçe Aktar", key="import_logbook"):
-                if getattr(uploaded_logbook, "size", 0) > 2 * 1024 * 1024:
-                    st.error("Logbook dosyası 2 MB sınırını aşıyor.")
-                else:
+            if st.button("Kaydet", key="save_to_logbook", width="stretch"):
+                if sb_run_data and sb_branch_data and st.session_state.dm_results:
                     try:
-                        data = json.load(uploaded_logbook)
-                        if isinstance(data, dict) and "run_history" in data:
-                            entries = data["run_history"]
-                        elif isinstance(data, list):
-                            entries = data
-                        else:
-                            raise ValueError("Geçersiz logbook formatı")
-                        if st.session_state.logbook.merge_entries(entries):
-                            st.success("Logbook içe aktarıldı!")
-                        else:
-                            st.error("Logbook içe aktarılamadı (geçersiz kayıt şeması).")
+                        st.session_state.logbook.add_run(
+                            design_temp=design_temp,
+                            pressure=P_val,
+                            pressure_unit=P_unit,
+                            design_factors={"F": F, "E": E, "T": T_factor},
+                            corrosion_allowance=CA_mm,
+                            run_fitting_data=sb_run_data,
+                            branch_fitting_data=sb_branch_data,
+                            analysis_result=st.session_state.dm_results,
+                            status=st.session_state.dm_results.get("status", "OK"),
+                        )
+                        st.success("Kaydedildi!")
                     except Exception as e:
-                        logging.getLogger(__name__).warning("Logbook ice aktarma hatasi: %s", e)
-                        st.error("Logbook içe aktarılamadı. Geçerli bir JSON dosyası yükleyin.")
+                        logging.getLogger(__name__).warning("Logbook kayit hatasi: %s", e)
+                        st.error("Logbook kaydı başarısız oldu. Ayrıntılar loglarda.")
+                else:
+                    st.warning("Analiz henüz mevcut değil.")
 
-    # Görünüm / tema seçici
-    render_theme_selector()
+        with col2:
+            if st.button("Temizle", key="clear_logbook", width="stretch"):
+                if st.session_state.logbook.clear():
+                    st.success("Temizlendi!")
+                else:
+                    st.error("Temizlenemedi.")
 
-    # Güncelleme kontrolü (açılışta sessiz kontrol, opt-out)
-    render_update_section()
+        if st.session_state.logbook.get_entry_count() > 0:
+            st.divider()
+            st.subheader("📤/📥 Dosya İşlemleri")
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("Logbook'u Dışa Aktar", key="export_logbook"):
+                    output_path = f"logs/project_logbook_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+                    if st.session_state.logbook.export_to_file(output_path):
+                        st.success(f"Logbook dışa aktarıldı: {output_path}")
+                    else:
+                        st.error("Logbook dışa aktarılamadı.")
+            with col2:
+                uploaded_logbook = st.file_uploader("Logbook Dosyası Yükle", type="json")
+                if uploaded_logbook is not None and st.button("Logbook'u İçe Aktar", key="import_logbook"):
+                    if getattr(uploaded_logbook, "size", 0) > 2 * 1024 * 1024:
+                        st.error("Logbook dosyası 2 MB sınırını aşıyor.")
+                    else:
+                        try:
+                            data = json.load(uploaded_logbook)
+                            if isinstance(data, dict) and "run_history" in data:
+                                entries = data["run_history"]
+                            elif isinstance(data, list):
+                                entries = data
+                            else:
+                                raise ValueError("Geçersiz logbook formatı")
+                            if st.session_state.logbook.merge_entries(entries):
+                                st.success("Logbook içe aktarıldı!")
+                            else:
+                                st.error("Logbook içe aktarılamadı (geçersiz kayıt şeması).")
+                        except Exception as e:
+                            logging.getLogger(__name__).warning("Logbook ice aktarma hatasi: %s", e)
+                            st.error("Logbook içe aktarılamadı. Geçerli bir JSON dosyası yükleyin.")
 
-# Tek sayfa düzeni: boru formu her zaman gösterilir; geometri widget'lardan taze okunur.
-run_data, branch_data, d_hole_type = render_pipe_inputs()
-
-# Tek seferlik yükleme bildirimi (widget'lar oluşturulduktan sonra)
-if st.session_state.pop("_loaded_notice", False):
-    st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
-
-st.markdown("---")
+        render_theme_selector()
+        render_update_section()
 
 
-# --- TEK SAYFA DÜZENİ: BÖLÜMLER + SABİT ALT ÇUBUK ---
 def _render_step_progress_bar():
     """Sabit alt gezinme çubuğu: 3 bölüme çapa bağlantısı + sıfırlama."""
     names = [s.strip() for s in t("app.step_names").split(",")]
@@ -435,23 +410,27 @@ def _render_step_progress_bar():
     )
 
 
-def run_application():
+def run_application(
+    design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+    mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+    facility_type, seam_type, location_class,
+    hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+    run_data, branch_data, d_hole_type,
+):
     """Tek sayfa akışı: üç bölüm aynı sayfada sırayla gösterilir (adım kapısı yok)."""
     _render_step_progress_bar()
 
-    # --- Bölüm 1 (devam): karar matrisi önerilerini al ---
     render_step1_recommendations(
         P_val=P_val, P_unit=P_unit, F=F, E=E, T_factor=T_factor, CA_mm=CA_mm,
         op_type=op_type, design_temp=design_temp, run_data=run_data, branch_data=branch_data,
         mill_tol_percent=mill_tol_percent, thickness_basis=thickness_basis,
         branch_angle_deg=branch_angle_deg, location_class=location_class,
         facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
-        d_hole_type=d_hole_type
+        d_hole_type=d_hole_type,
     )
 
     st.markdown("---")
 
-    # --- Bölüm 2: Ön Analiz (karar matrisi + fitting formu) ---
     st.markdown('<div id="step-2"></div>', unsafe_allow_html=True)
     st.header(t("app.step2_header"))
     st.caption(t("ux1.step2_caption", "Karar matrisi önerilerine göre fitting seçin; kaynak bacak ve takviye pedi/manşon boyutlarını girin, alan hesabını tamamlayın."))
@@ -465,7 +444,7 @@ def run_application():
             facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
             hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
             hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-            d_hole_type=d_hole_type
+            d_hole_type=d_hole_type,
         )
         st.session_state.dm_results = dm_res
 
@@ -478,14 +457,13 @@ def run_application():
             facility_type=facility_type, seam_type=seam_type, is_sour_service=is_sour_service,
             hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
             hot_tap_d_pen_mm=hot_tap_d_pen_mm, sleeve_pressure_containing=sleeve_pressure_containing,
-            d_hole_type=d_hole_type
+            d_hole_type=d_hole_type,
         )
     else:
         st.info(t("ux4.section2_placeholder", "Ön analiz henüz yapılmadı. Yukarıdaki 1. adımda 'Tavsiyeleri al' düğmesine basın; karar matrisi ve fitting seçimi burada görünür."))
 
     st.markdown("---")
 
-    # --- Bölüm 3: Alan Hesabı ve Sonuçlar ---
     st.markdown('<div id="step-3"></div>', unsafe_allow_html=True)
     st.header(t("app.step3_header"))
     st.caption(t("app.step3_caption"))
@@ -505,4 +483,65 @@ def run_application():
 
 
 # --- MAIN EXECUTION ---
-run_application()
+if _active_ui_mode == "classic":
+    sb_run_data = st.session_state.run_data
+    sb_branch_data = st.session_state.branch_data
+
+    st.markdown('<div id="step-1"></div>', unsafe_allow_html=True)
+    st.header(t("app.step1_header"))
+    st.caption(t("ux1.step1_caption", "Ana Hat ve Branşman geometrisini, işletme parametrelerini ve tasarım faktörlerini (F, T, CA) tanımlayın; ardından karar matrisi önerilerini alın."))
+
+    with st.expander(t("inputs.section_title"), expanded=True):
+        (
+            design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+            mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+            facility_type, seam_type, location_class,
+            hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+        ) = render_technical_inputs()
+
+    _render_sidebar(
+        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+        facility_type, seam_type, location_class,
+        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+        sb_run_data, sb_branch_data,
+    )
+
+    run_data, branch_data, d_hole_type = render_pipe_inputs()
+
+    if st.session_state.pop("_loaded_notice", False):
+        st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
+
+    st.markdown("---")
+    run_application(
+        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+        facility_type, seam_type, location_class,
+        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+        run_data, branch_data, d_hole_type,
+    )
+else:
+    _mode_dispatch = {
+        "wizard": render_wizard_mode,
+        "studio": render_studio_mode,
+        "field": render_field_mode,
+    }
+    _mode_fn = _mode_dispatch.get(_active_ui_mode, render_wizard_mode)
+    tech_tuple, run_data, branch_data, d_hole_type = _mode_fn(
+        render_technical_inputs, render_pipe_inputs
+    )
+    if st.session_state.pop("_loaded_notice", False):
+        st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
+    (
+        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+        facility_type, seam_type, location_class,
+        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+    ) = tech_tuple
+    _render_sidebar(
+        design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
+        mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
+        facility_type, seam_type, location_class,
+        hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
+        run_data, branch_data,
+    )

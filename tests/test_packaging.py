@@ -11,6 +11,7 @@ def test_build_pyinstaller_args_includes_required_hidden_imports():
     args = build_exe.build_pyinstaller_args(mode="onefile", is_win=False)
     assert "--hidden-import=ui.ui_2d_section" in args
     assert "--hidden-import=ui.ui_3d_viewer" in args
+    assert "--hidden-import=ui.ui_modes" in args
     assert "--hidden-import=logs.logbook_structure" in args
     assert "--hidden-import=streamlit.components.v1" in args
     assert "--hidden-import=reportlab.graphics.shapes" in args

@@ -1,12 +1,11 @@
 """
-Tema yönetimi — Açık / Koyu / Sistem + vurgu rengi.
+Tema ve Arayüz Modu yönetimi — Açık / Koyu / Sistem + Vurgu Rengi + Arayüz Modu.
 
 İki katman:
-1. Streamlit config katmanı: `theme.base` (light/dark/None=sistem) — Streamlit'in
-   kendi bileşenleri (widget, tablo, sekme) bu ayarı izler.
-2. Merkezî CSS katmanı: uygulamaya özgü sınıflar (`rec-card`, `highlight-box`,
-   `rec-caption`) ve vurgu rengi. Renkler Streamlit CSS değişkenlerinden türetilir,
-   böylece açık/koyu temada otomatik uyum sağlar.
+1. Streamlit config katmanı: `theme.base` (light/dark/None=sistem).
+2. Merkezî CSS katmanı: uygulama sınıfları (`rec-card`, `highlight-box`,
+   `rec-caption`) ve seçilen arayüz moduna (`classic`, `wizard`, `studio`, `field`)
+   özel düzen/ergonomi stilleri.
 """
 
 from typing import Dict
@@ -40,9 +39,32 @@ ACCENT_LABELS: Dict[str, str] = {
     "slate": "Antrasit",
 }
 
+UI_MODES: Dict[str, str] = {
+    "classic": "theme.mode_classic",
+    "wizard": "theme.mode_wizard",
+    "studio": "theme.mode_studio",
+    "field": "theme.mode_field",
+}
+
+_UI_MODE_FALLBACKS: Dict[str, str] = {
+    "classic": "Klasik (Tek Sayfa)",
+    "wizard": "Kılavuzlu Sihirbaz",
+    "studio": "Canlı CAD Stüdyosu",
+    "field": "Saha / Tablet Modu",
+}
+
+UI_MODE_LABELS: Dict[str, str] = {
+    "classic": "Klasik / Classic",
+    "wizard": "Kılavuzlu Sihirbaz / Guided Wizard",
+    "studio": "Canlı CAD Stüdyosu / Live CAD Studio",
+    "field": "Saha / Tablet Modu (Field)",
+}
+
 _STATE_KEY = "theme_mode"
 _ACCENT_KEY = "theme_accent"
 _APPLIED_KEY = "_theme_base_applied"
+_UI_MODE_KEY = "ui_layout_mode"
+_UI_MODE_APPLIED_KEY = "_ui_layout_mode_applied"
 
 
 def get_theme_mode() -> str:
@@ -55,6 +77,11 @@ def get_accent() -> str:
     return accent if accent in ACCENTS else "green"
 
 
+def get_ui_mode() -> str:
+    mode = st.session_state.get(_UI_MODE_KEY, "classic")
+    return mode if mode in UI_MODES else "classic"
+
+
 def _base_for_mode(mode: str):
     """Sistem modunda Streamlit varsayılanına (None) bırakılır."""
     return None if mode == "system" else mode
@@ -64,17 +91,126 @@ def _resolved_theme_type() -> str:
     """Streamlit'in o an çözümlediği tema tipi ('light' | 'dark')."""
     try:
         theme = st.context.theme
-        t = getattr(theme, "type", None)
-        if t in ("light", "dark"):
-            return t
+        t_val = getattr(theme, "type", None)
+        if t_val in ("light", "dark"):
+            return t_val
     except Exception:  # pragma: no cover - context yoksa (ör. test)
         pass
     return "light"
 
 
-def build_css(accent: str = "green") -> str:
-    """Uygulamaya özgü merkezî CSS'i üretir (eksik sınıflar dahil)."""
+def _mode_css(ui_mode: str) -> str:
+    """Arayüz moduna özgü CSS blokları."""
+    if ui_mode == "wizard":
+        return """
+    .step-bar { display: none !important; }
+    .wizard-stepper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 8px 0 14px 0;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.25);
+    }
+    .wizard-step {
+        flex: 1 1 180px;
+        padding: 8px 12px;
+        border-radius: 9px;
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+    .wizard-step.active {
+        background: var(--primary-color);
+        color: #ffffff;
+        border-color: var(--primary-color);
+    }
+    .wizard-step.done {
+        border-color: var(--primary-color);
+    }
+    .wizard-kpi-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+    .wizard-kpi {
+        flex: 1 1 140px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.25);
+    }
+    .wizard-kpi .k-lbl { font-size: 0.75rem; opacity: 0.72; }
+    .wizard-kpi .k-val { font-size: 1.05rem; font-weight: 700; }
+        """
+    if ui_mode == "studio":
+        return """
+    .step-bar { display: none !important; }
+    .studio-kpi-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 12px;
+        margin: 6px 0 12px 0;
+        border-radius: 10px;
+        background: var(--secondary-background-color);
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        border-left: 4px solid var(--primary-color);
+    }
+    .studio-kpi {
+        flex: 1 1 130px;
+        padding: 4px 8px;
+        border-right: 1px solid rgba(128, 128, 128, 0.2);
+    }
+    .studio-kpi:last-child { border-right: none; }
+    .studio-kpi .s-lbl { font-size: 0.74rem; opacity: 0.72; }
+    .studio-kpi .s-val { font-size: 1rem; font-weight: 700; }
+    .studio-panel-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+        padding-bottom: 4px;
+        border-bottom: 2px solid var(--primary-color);
+        margin-bottom: 8px;
+    }
+        """
+    if ui_mode == "field":
+        return """
+    .step-bar { display: none !important; }
+    [data-testid="stMain"] button,
+    [data-testid="stMain"] [role="tab"] {
+        min-height: 48px !important;
+        font-size: 1.02rem !important;
+        font-weight: 600 !important;
+    }
+    [data-testid="stMain"] [data-baseweb="select"] > div {
+        min-height: 46px !important;
+    }
+    [data-testid="stMain"] label {
+        font-size: 0.98rem !important;
+    }
+    .field-gate-card {
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin: 8px 0 14px 0;
+        border: 1px solid rgba(128, 128, 128, 0.3);
+        background: var(--secondary-background-color);
+    }
+    .field-gate-card.pass { border-left: 6px solid #16A34A; }
+    .field-gate-card.warn { border-left: 6px solid #D97706; }
+    .field-gate-card.fail { border-left: 6px solid #DC2626; }
+    .field-gate-card h3 { margin: 0 0 6px 0; font-size: 1.18rem; }
+        """
+    return ""
+
+
+def build_css(accent: str = "green", ui_mode: str = "classic") -> str:
+    """Uygulamaya özgü merkezî CSS'i üretir (mod sınıfları dahil)."""
     color = ACCENTS.get(accent, ACCENTS["green"])
+    resolved_mode = ui_mode if ui_mode in UI_MODES else "classic"
+    extra_mode_css = _mode_css(resolved_mode)
     return f"""
     <style>
     :root, .stApp {{
@@ -175,6 +311,7 @@ def build_css(accent: str = "green") -> str:
         border: 1px solid var(--primary-color);
         color: var(--primary-color);
     }}
+    {extra_mode_css}
     </style>
     """
 
@@ -198,21 +335,22 @@ def apply_theme() -> None:
     """
     Merkezî CSS'i uygular ve config'i mevcut seçimle senkronlar.
 
-    Not: Bu fonksiyon `st.rerun()` ÇAĞIRMAZ (widget'lardan önce çalışır). Tema
-    değişimi `render_theme_selector()` içinde algılanır ve orada rerun edilir;
-    böylece Streamlit tema ayarını bir sonraki run başında uygular.
+    Not: Bu fonksiyon `st.rerun()` ÇAĞIRMAZ (widget'lardan önce çalışır).
     """
     desired = _desired()
     if st.session_state.get(_APPLIED_KEY, "unset") != desired:
-        # İlk yükleme / dış değişiklik: config'i sessizce senkronla (rerun yok)
         st.session_state[_APPLIED_KEY] = desired
         _set_config(*desired)
 
-    st.markdown(build_css(get_accent()), unsafe_allow_html=True)
+    cur_ui_mode = get_ui_mode()
+    if st.session_state.get(_UI_MODE_APPLIED_KEY, "unset") != cur_ui_mode:
+        st.session_state[_UI_MODE_APPLIED_KEY] = cur_ui_mode
+
+    st.markdown(build_css(get_accent(), cur_ui_mode), unsafe_allow_html=True)
 
 
 def render_theme_selector() -> None:
-    """Sidebar tema seçicisi (mod + vurgu rengi); değişimde config + rerun."""
+    """Sidebar görünüm seçicisi (tema, vurgu rengi ve arayüz modu); değişimde rerun."""
     st.divider()
     st.subheader(t("theme.title"))
     st.radio(
@@ -228,9 +366,19 @@ def render_theme_selector() -> None:
         format_func=lambda k: ACCENT_LABELS.get(k, k),
         key=_ACCENT_KEY,
     )
+    st.selectbox(
+        t("theme.ui_mode", "Arayüz Modu"),
+        list(UI_MODES.keys()),
+        format_func=lambda k: UI_MODE_LABELS.get(k, k),
+        key=_UI_MODE_KEY,
+    )
 
     desired = _desired()
-    if st.session_state.get(_APPLIED_KEY) != desired:
+    cur_ui_mode = get_ui_mode()
+    theme_changed = st.session_state.get(_APPLIED_KEY) != desired
+    mode_changed = st.session_state.get(_UI_MODE_APPLIED_KEY) != cur_ui_mode
+    if theme_changed or mode_changed:
         st.session_state[_APPLIED_KEY] = desired
+        st.session_state[_UI_MODE_APPLIED_KEY] = cur_ui_mode
         _set_config(*desired)
         st.rerun()
