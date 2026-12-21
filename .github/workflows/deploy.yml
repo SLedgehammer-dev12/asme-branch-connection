@@ -1,0 +1,137 @@
+name: Deploy to erbaseng.com
+
+on:
+  workflow_run:
+    workflows: ["CI Test Suite"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to deploy (branch, tag e.g. v3.8.2, or 40-char commit SHA)"
+        required: false
+        default: "main"
+        type: string
+      force:
+        description: "Force rebuild even if recorded SHA matches"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-branch-erbaseng
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy branch.erbaseng.com
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    steps:
+      - name: Resolve and validate deploy target
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_FORCE: ${{ inputs.force }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            DEPLOY_REF="${INPUT_REF:-main}"
+            if [[ "$INPUT_FORCE" == "true" ]]; then
+              FORCE_FLAG="--force"
+            else
+              FORCE_FLAG=""
+            fi
+          else
+            DEPLOY_REF="$WORKFLOW_SHA"
+            FORCE_FLAG=""
+          fi
+
+          if [[ -z "$DEPLOY_REF" ]] || [[ "$DEPLOY_REF" == -* ]] || [[ "$DEPLOY_REF" == *".."* ]] || [[ ! "$DEPLOY_REF" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Invalid deploy ref: '$DEPLOY_REF'"
+            exit 1
+          fi
+
+          echo "deploy_ref=$DEPLOY_REF" >> "$GITHUB_OUTPUT"
+          echo "force_flag=$FORCE_FLAG" >> "$GITHUB_OUTPUT"
+
+      - name: Validate required secrets
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [[ -z "$ORACLE_HOST" ]]; then
+            echo "::error::Secret ORACLE_HOST is not configured."
+            missing=1
+          fi
+          if [[ -z "$ORACLE_SSH_KEY" ]]; then
+            echo "::error::Secret ORACLE_SSH_KEY is not configured."
+            missing=1
+          fi
+          exit "$missing"
+
+      - name: Deploy via SSH to Oracle server
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_SSH_KNOWN_HOSTS }}
+          DEPLOY_REF: ${{ steps.target.outputs.deploy_ref }}
+          FORCE_FLAG: ${{ steps.target.outputs.force_flag }}
+        run: |
+          set -euo pipefail
+          SSH_USER="${ORACLE_USER:-ubuntu}"
+          KEY_FILE="$(mktemp)"
+          KNOWN_HOSTS_FILE=""
+          cleanup() {
+            rm -f "$KEY_FILE"
+            if [[ -n "$KNOWN_HOSTS_FILE" ]]; then
+              rm -f "$KNOWN_HOSTS_FILE"
+            fi
+          }
+          trap cleanup EXIT
+
+          printf '%s\n' "$ORACLE_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          SSH_OPTS=(-i "$KEY_FILE" -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=20)
+          if [[ -n "$ORACLE_SSH_KNOWN_HOSTS" ]]; then
+            KNOWN_HOSTS_FILE="$(mktemp)"
+            printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_FILE"
+            chmod 600 "$KNOWN_HOSTS_FILE"
+            SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS_FILE")
+          else
+            SSH_OPTS+=(-o StrictHostKeyChecking=accept-new)
+          fi
+
+          REMOTE_CMD="python3 /opt/erbaseng/auto-updater/update-apps.py --only branch --ref '${DEPLOY_REF}' --wait-lock"
+          if [[ -n "$FORCE_FLAG" ]]; then
+            REMOTE_CMD="${REMOTE_CMD} ${FORCE_FLAG}"
+          fi
+
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${ORACLE_HOST}" "$REMOTE_CMD"
+
+      - name: Write deployment summary
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_REF: ${{ steps.target.outputs.deploy_ref }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### branch.erbaseng.com Deploy Summary"
+            echo "- **Trigger:** \`${EVENT_NAME}\`"
+            echo "- **Target ref:** \`${DEPLOY_REF:-unknown}\`"
+            echo "- **Status:** \`${JOB_STATUS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
