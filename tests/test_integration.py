@@ -104,7 +104,7 @@ class TestFullWorkflowHotTap:
 
     def test_hot_tap_moderate_stress_large_branch(self):
         run = _make_run_data(od_mm=406.4, wt_mm=12.7, smys=358.0, std="API 5L", grade="X52", nps="16")
-        branch = _make_branch_data(od_mm=219.1, wt_mm=8.18, smys=358.0, std="API 5L", grade="X52", nps="8")
+        branch = _make_branch_data(od_mm=273.0, wt_mm=9.27, smys=358.0, std="API 5L", grade="X52", nps="10")
 
         eng = PipelineExpertEngine(
             5.0, "MPa", 0.60, 1.0, 1.0, 3.0, "Hot Tap",

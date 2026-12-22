@@ -598,7 +598,9 @@ class TestGoldenAreaNumbers:
         f_sleeve = min(1.0, 360.0 / run["SMYS_MPa"])               # 1.0
         A1 = (wt_h_net - t_h) * d_opening  # 2422.368...
         A2 = 2.0 * max(0.0, wt_b_net - t_b) * L_eff * f_branch   # 446.684...
-        A3 = 2.0 * (0.5 * 5.0 ** 2) + 2.0 * (0.5 * 5.0 ** 2)     # 50.0 (iç + dış kaynak)
+        # Para 831.4.1(d)(3): D_pad/2 = 200.0, w_outer = 5.0, d_hole = 202.74 -> 2.26 mm dışarı taşar
+        rem_out = (D_pad / 2.0 + 5.0) - d_opening
+        A3 = 2.0 * (0.5 * 5.0 ** 2) + 2.0 * (0.5 * (5.0 ** 2 - rem_out ** 2))  # 44.8924 (zon içi kısım)
         # Pad efektif genişliği: W_p = min(D_pad/2, d_hole) - branch_OD/2
         W_p = max(0.0, min(D_pad / 2.0, d_hole) - branch["OD_mm"] / 2.0)  # 90.45
         A4 = 2.0 * W_p * T_pad * f_sleeve  # 1809.0

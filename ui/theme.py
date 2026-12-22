@@ -4,7 +4,7 @@ Tema ve Arayüz Modu yönetimi — Açık / Koyu / Sistem + Vurgu Rengi + Arayü
 İki katman:
 1. Streamlit config katmanı: `theme.base` (light/dark/None=sistem).
 2. Merkezî CSS katmanı: uygulama sınıfları (`rec-card`, `highlight-box`,
-   `rec-caption`) ve seçilen arayüz moduna (`classic`, `wizard`, `studio`, `field`)
+   `rec-caption`) ve seçilen arayüz moduna (`classic`, `workbench`, `sheet`, `guided`, `steps`)
    özel düzen/ergonomi stilleri.
 """
 
@@ -44,6 +44,7 @@ UI_MODES: Dict[str, str] = {
     "workbench": "theme.mode_workbench",
     "sheet": "theme.mode_sheet",
     "guided": "theme.mode_guided",
+    "steps": "theme.mode_steps",
 }
 
 _UI_MODE_FALLBACKS: Dict[str, str] = {
@@ -51,6 +52,7 @@ _UI_MODE_FALLBACKS: Dict[str, str] = {
     "workbench": "1 · CAD Workbench (Canlı Stüdyo)",
     "sheet": "2 · Mühendislik Hesap Defteri",
     "guided": "3 · Kılavuzlu Komut Merkezi",
+    "steps": "4 · Adım Adım (Dört Ekran)",
 }
 
 UI_MODE_LABELS: Dict[str, str] = {
@@ -58,6 +60,7 @@ UI_MODE_LABELS: Dict[str, str] = {
     "workbench": "1 · CAD Workbench (Onshape / ANSYS)",
     "sheet": "2 · Mühendislik Hesap Defteri (Mathcad / Linear)",
     "guided": "3 · Kılavuzlu Komut Merkezi (Modern Akış)",
+    "steps": "4 · Adım Adım (Dört Ekran)",
 }
 
 _STATE_KEY = "theme_mode"
@@ -100,7 +103,32 @@ def _resolved_theme_type() -> str:
 
 
 def _mode_css(ui_mode: str) -> str:
-    """Yeni ergonomik arayüz modlarına (workbench, sheet, guided) özgü CSS."""
+    """Yeni ergonomik arayüz modlarına (workbench, sheet, guided, steps) özgü CSS."""
+    if ui_mode == "steps":
+        return """
+    .step-bar { display: none !important; }
+    [data-testid="stMainBlockContainer"] { padding-top: 3.2rem !important; padding-bottom: 1rem !important; }
+    [data-testid="stMain"] h2 { font-size: 1.7rem; padding: 0.2rem 0 0 0; }
+    .steps-nav { display: flex; gap: 8px; list-style: none; margin: 0 !important; padding: 0 !important; }
+    .steps-nav li { flex: 1; display: flex; gap: 10px; align-items: center; margin: 0; padding: 6px 4px 8px 0; border-bottom: 4px solid rgba(128, 128, 128, 0.25); }
+    .steps-nav li.on { border-bottom-color: var(--primary-color); }
+    .steps-nav i { flex: none; width: 30px; height: 30px; display: grid; place-items: center; font-style: normal; font-weight: 700; border-radius: 50%; border: 2px solid rgba(128, 128, 128, 0.5); }
+    .steps-nav li.on i { background: var(--primary-color); border-color: var(--primary-color); color: #ffffff; }
+    .steps-nav b, .steps-nav small { display: block; line-height: 1.25; }
+    .steps-nav small { font-size: 0.82rem; opacity: 0.8; min-height: 1.25em; }
+    .steps-area { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .steps-bar { position: relative; display: flex; height: 26px; margin: 10px 0; background: rgba(128, 128, 128, 0.15); }
+    .steps-bar u { position: absolute; top: -5px; bottom: -5px; width: 3px; background: currentColor; }
+    .steps-gap { box-sizing: border-box; border: 2px dashed #DC2626; background: rgba(220, 38, 38, 0.15); }
+    .steps-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.85rem; }
+    .steps-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }
+    .st-key-sf_fitting img { height: 46px !important; max-height: none !important; width: 69px !important; object-fit: cover; margin-right: 8px; vertical-align: middle; }
+    .st-key-sf_fitting [role="radiogroup"] { display: grid; grid-template-columns: 1fr 1fr; }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-steps_footer) { position: sticky; bottom: 0; z-index: 50; }
+    .stApp *:has(.st-key-steps_footer), .st-key-steps_footer { background-color: inherit; }
+    .st-key-steps_footer { padding: 12px 0; border-top: 1px solid rgba(128, 128, 128, 0.3); }
+    .st-key-steps_footer button { min-height: 46px; }
+        """
     if ui_mode in ("workbench", "sheet", "guided"):
         extra = ""
         if ui_mode == "sheet":
@@ -174,6 +202,12 @@ def _mode_css(ui_mode: str) -> str:
         background: rgba(37, 99, 235, 0.14);
         color: #1D4ED8;
         border: 1px solid rgba(37, 99, 235, 0.35);
+    }}
+    @media (prefers-color-scheme: dark) {{
+        .ux-badge.pass {{ background: rgba(34, 197, 94, 0.22); color: #86EFAC; border-color: rgba(74, 222, 128, 0.5); }}
+        .ux-badge.warn {{ background: rgba(245, 158, 11, 0.22); color: #FCD34D; border-color: rgba(251, 191, 36, 0.5); }}
+        .ux-badge.fail {{ background: rgba(239, 68, 68, 0.22); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.5); }}
+        .ux-badge.exempt {{ background: rgba(59, 130, 246, 0.22); color: #93C5FD; border-color: rgba(96, 165, 250, 0.5); }}
     }}
     .ux-progress {{
         width: 100%;
@@ -295,6 +329,9 @@ def build_css(accent: str = "green", ui_mode: str = "classic") -> str:
     .step-bar .step-reset:hover {{
         background: rgba(217, 83, 79, 0.12);
         border-color: #d9534f;
+    }}
+    .stApp:has([data-testid="stSidebar"][aria-expanded="false"]) .step-bar {{
+        left: 0;
     }}
     @media (max-width: 900px) {{
         .step-bar {{

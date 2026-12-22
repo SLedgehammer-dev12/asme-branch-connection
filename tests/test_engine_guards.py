@@ -188,7 +188,8 @@ class TestNormalInputUnchanged:
         wt_net_h = 9.5 - 3.0
         expected_stress = (2.0 * 323.9) / (2.0 * wt_net_h) / 241.0
         assert res["Stress_Ratio"] == pytest.approx(expected_stress, rel=1e-9)
-        assert res["d_ratio"] == pytest.approx(168.3 / 323.9, rel=1e-9)
+        assert res["d_ratio"] == pytest.approx(6.0 / 12.0, rel=1e-9)
+        assert res["d_ratio_basis"] == "nominal_nps"
         assert res["Recommendations"]
         assert res["ClauseTrace"]
         assert res["Assumptions"]

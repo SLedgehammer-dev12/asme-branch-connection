@@ -199,7 +199,7 @@ def build_html_report(
         <tr><th>Alan Bileşeni</th><th>Değer (mm²)</th><th>Hesap Detayı (sayısal ikame)</th></tr>
         <tr><td><b>A_req (Gerekli Alan)</b></td><td><b>{res.get('A_req',0):.2f}</b></td><td>A_req = d_opening × t_h = {res.get('d_opening', res.get('d_hole',0)):.2f} mm × {res.get('t_h_mm',0):.3f} mm = {res.get('A_req',0):.2f} mm²</td></tr>
         {_comp_rows}
-        <tr><td><b>A_avail (Mevcut Alan)</b></td><td><b>{res.get('A_avail',0):.2f}</b></td><td>A_avail = A1 + A2 + A3 + A4</td></tr>
+        <tr><td><b>A_avail (Mevcut Alan)</b></td><td><b>{('Muaf' if _ad.get('is_exempt') else f"{res.get('A_avail',0):.2f}")}</b></td><td>{('Üretici kalifikasyonu kapsamında muaf' if _ad.get('is_exempt') else 'A_avail = A1 + A2 + A3 + A4')}</td></tr>
         <tr><td class="{status_class}"><b>Genel Sonuç</b></td><td class="{status_class}"><b>{status_text}</b></td><td>Eksik Alan: {res.get('Missing',0):.2f} mm²</td></tr>
     </table>
     <h4>Takviye Bölge Limitleri (Reinforcement Zone)</h4>
@@ -213,6 +213,26 @@ def build_html_report(
     # Güvenlik, Kaynak ve Testler
     min_w = res.get("min_welds", {})
     hydro = res.get("hydrotest", {})
+    _weld_legs = getattr(ctx, "weld_legs", {}) or {}
+    _w_in_ent = float(_weld_legs.get("inner", 0.0) or 0.0)
+    _w_in_min = float(min_w.get("w_inner_min", 0.0) or 0.0)
+    _w_in_ok = (_w_in_ent >= _w_in_min - 1e-6) if _w_in_ent > 0 else None
+    _weld_eval = (
+        '<span class="pass">Uygunluk Doğrulandı</span>'
+        if _w_in_ok is True else
+        ('<span class="fail">Min. Değer Altında</span>' if _w_in_ok is False else 'WPS gereksinimi')
+    )
+    _sel_ft_up = str(res.get("selected_fitting_type", "") or "").upper()
+    _show_weep = ("PAD" in _sel_ft_up) or ("SADDLE" in _sel_ft_up)
+    _weep_row = (
+        f"""        <tr>
+            <td>Takviye Pedi Vent Deliği</td>
+            <td>{res.get('weep_hole_spec','1/8 in - 1/4 in NPT')}</td>
+            <td>ASME B31.8 Para 831.4.2 & API 1104</td>
+            <td>Zorunlu İmalat Detayı</td>
+        </tr>"""
+        if _show_weep else ""
+    )
     safety_html = f"""
     <h2>3. Kaynak Boyutlandırma, Güvenlik ve Saha Testi Doğrulaması</h2>
     <table>
@@ -221,7 +241,7 @@ def build_html_report(
             <td>Min. Kaynak Boğazı (t_c)</td>
             <td>{min_w.get('t_c_min',0):.1f} mm</td>
             <td>ASME B31.8-2025 Fig. I-1.1-1: W1 = 3B/8, min 6.35 mm (boğaz = 0.707 × bacak)</td>
-            <td><span class="pass">Uygunluk Doğrulandı</span></td>
+            <td>{_weld_eval}</td>
         </tr>
         <tr>
             <td>Branşman Kaynak Bacak Boyu</td>
@@ -235,12 +255,7 @@ def build_html_report(
             <td>ASME B31.8 Para 841.3.2 ({hydro.get('test_factor',1.25)} × MAOP)</td>
             <td><span class="{'pass' if hydro.get('status', 'OK') in ('OK', 'PASS') else 'fail'}">{escape(str(hydro.get('status', 'OK')))}</span> (Stres: %{hydro.get('stress_smys_ratio',0)*100:.1f} SMYS)</td>
         </tr>
-        <tr>
-            <td>Takviye Pedi Vent Deliği</td>
-            <td>{res.get('weep_hole_spec','1/8 in - 1/4 in NPT')}</td>
-            <td>ASME B31.8 Para 831.4.2 & API 1104</td>
-            <td>Zorunlu İmalat Detayı</td>
-        </tr>
+{_weep_row}
     </table>
     """
 
@@ -298,9 +313,10 @@ def build_html_report(
             f"<tr><td>Manşon (T_sleeve / boy)</td><td>{st.get('T_sleeve_mm','-')} mm / {st.get('sleeve_length_mm','-')} mm</td><td>Takviye elemanı (Mandatory Appendix I, Fig. I-1.1-3)</td><td><span class=\"{'pass' if st_overall_ok else 'fail'}\">{escape(str(st.get('status', 'UYGUN' if st_overall_ok else 'YETERSİZ')))}</span></td></tr>",
         ]
         if st.get('sleeve_pressure_containing'):
-            st_rows.append("<tr><td>Basınç sınırı</td><td>Basınçlı (uçları çevresel kaynaklı)</td><td>Para 831.4.2(j) / Fig. I-1.1-4</td><td>—</td></tr>")
+            _st_cls = "Para 831.4.2(j) / Fig. I-1.1-4" if pe.get("check_end_weld", True) else "Para 841.1.1 (Basınçlı Manşon)"
+            st_rows.append(f"<tr><td>Basınç sınırı</td><td>Basınçlı (uçları çevresel kaynaklı)</td><td>{_st_cls}</td><td>—</td></tr>")
         else:
-            st_rows.append("<tr><td>Basınç sınırı</td><td>Basınç tutmayan takviye manşonu</td><td>Para 831.4.2(c)/(f)</td><td>—</td></tr>")
+            st_rows.append("<tr><td>Basınç sınırı</td><td>Basınç tutmayan takviye manşonu</td><td>Appendix F (Ex. 2/2M)</td><td>—</td></tr>")
         if pe:
             t_slv = float(st.get('T_sleeve_mm') or 0.0)
             t_hp = float(pe.get('t_hoop_mm') or 0.0)

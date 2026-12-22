@@ -80,12 +80,18 @@ _HYDROTEST_FACTORS = {
 }
 ```
 
-### 4.3. Tablo 831.4.2-1 Kloz Atıfları Revizyonu
-- **Gerilme $> 50\%$, $d/D > 0.50$:** Ped ve eyer kesinlikle yasaktır (`831.4.2(a)`). Yalnızca Tam Manşon veya Dövme Tee. Kloz zinciri: `["831.4.2(a)", "831.4.2(e)", "831.4.2(f)", "831.4.2(j)", "831.4.2(k)"]`.
+### 4.3. Tablo 831.4.2-1 Kloz Atıfları Revizyonu (2026-12-22 Denetim Güncellemesi)
+- `d/D` oranı nominal NPS çaplarıyla hesaplanır (özel OD'de gerçek OD oranına düşülür; `d_ratio_basis`).
+- **Gerilme $> 50\%$, $d/D > 0.50$:** Ped ve eyer kesinlikle yasaktır (`831.4.2(a)` → `overall_pass = False`). Hot Tap'te fabrika Welding Tee de yasaktır.
 - **Gerilme $> 50\%$, $0.25 < d/D \le 0.50$:** Kloz zinciri: `["831.4.2(b)", "831.4.2(e)", "831.4.2(j)", "831.4.2(k)"]`.
 - **Gerilme $> 50\%$, $d/D \le 0.25$:** Kloz zinciri: `["831.4.2(c)", "831.4.2(d)", "831.4.2(e)", "831.4.2(j)", "831.4.2(k)"]`.
-- **Gerilme $20\% - 50\%$, $0.25 < d/D \le 0.50$:** Hatalı `831.4.2(b)` referansı kaldırılıp normatif `["831.4.2(i)", "831.4.2(j)", "831.4.2(k)"]` yazılacaktır.
-- **Gerilme $\le 20\%$, $d/D > 0.50$:** Ped çevrenin yarısından fazlasını sarıyorsa tam manşon zorunludur: `["831.4.2(h)", "831.4.2(j)", "831.4.2(k)"]`.
+- **Gerilme $20\% - 50\%$, $0.25 < d/D \le 0.50$:** `["831.4.2(i)", "831.4.2(j)", "831.4.2(k)"]`.
+- **Gerilme $\le 20\%$, $d/D > 0.50$:** Dairesel `REINFORCING PAD` çevrenin yarısını aşıyorsa (`D_pad > π·D/2`) tam manşon zorunludur (`831.4.2(h)` → `overall_pass = False`). `SADDLE` için `D_pad` eksenel uzunluktur.
+- **Para 831.4.2(d) & (g) (Seçenek A):** `NPS ≤ 2, d/D ≤ 0.25` (Hot Tap dışı) → `reinf_waiver_clause="831.4.2(d)"`. `SR ≤ 0.20, d/D ≤ 0.50` (Hot Tap dışı) → `P ≤ 690 kPa` ise `reinf_waiver_clause="831.4.2(g)"`, `P > 690 kPa` ise muhafazakâr alan hesabı uygulanır (`A1..A4` korunur).
+- **Tam Kuşatma `A1`:** Fig. I-1.1-3 Note (1) yalnız basınçlı tee tipinde `A1 = 0` ister; basınç tutmayan `FULL ENCIRCLEMENT SLEEVE` (New Construction) için ASME Appendix F Example 2/2M gereği `A1 = (H − t) × d` sayılır; Hot Tap'te muhafazakâr repo kabulu ile `A1 = 0` kalır.
+- **Para 831.4.1(c)/(d)(3)/(e):** `d_hole` (ID) ve manşon `L_zone` korozyon sonrası net cidarla hesaplanır; `A3` dış kaynağı yalnızca `±d_opening` içinde kalan kısmıyla sayılır; `A4` radyal kalınlığı `L` ile sınırlanır.
+- **Para 831.4.2(j) & 841.1.1:** Basınçlı manşon hoop kontrolü hem Hot Tap hem New Construction'da çalışır; Hot Tap'te uç kaynak bacağı `[1.0t+gap, 1.4t+gap]` aralığında doğrulanır.
+- **Para 831.4.2(k)(2):** Olet `fitting_smys < run_smys` ise muafiyet düşürülür.
 
 ### 4.4. Branşman Açısı ($\beta < 85^\circ$) Para 831.4.1(l) Uyarısı
 `engine.py` içinde $\beta < 85^\circ$ olduğunda sonuç nesnesine ve `messages` listesine şu standart uyarısı eklenecektir:

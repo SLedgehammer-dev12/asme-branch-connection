@@ -43,7 +43,7 @@ def test_get_theme_mode_defaults_without_session(monkeypatch):
 
 
 def test_ui_modes_and_mode_specific_css(monkeypatch):
-    assert set(theme.UI_MODES.keys()) == {"classic", "workbench", "sheet", "guided"}
+    assert set(theme.UI_MODES.keys()) == {"classic", "workbench", "sheet", "guided", "steps"}
     monkeypatch.setattr(theme.st, "session_state", {}, raising=False)
     assert theme.get_ui_mode() == "classic"
     monkeypatch.setattr(theme.st, "session_state", {"ui_layout_mode": "workbench"}, raising=False)

@@ -416,7 +416,7 @@ def render_pipe_inputs():
         ["ID", "OD"],
         index=0,
         key="d_hole_type",
-        help=t("inputs.d_hole_help", "Para 831.4.1(c): d = açıklık/branşman iç çapı; A_req (gerekli alan) ve karar matrisi d/D oranını belirler. Varsayılan ID."),
+        help=t("inputs.d_hole_help", "Para 831.4.1(c): d = korozyon sonrası açıklık/branşman iç çapı; A_req (gerekli alan) hesabını belirler. Varsayılan ID. (Karar matrisi d/D oranı nominal NPS çaplarıyla hesaplanır.)"),
     )
     st.caption(t("inputs.d_hole_caption", "ID = iç çap (B31.8 varsayılanı) · OD = dış çap (set-in, muhafazakâr)"))
 

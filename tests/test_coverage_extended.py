@@ -202,7 +202,7 @@ class TestHotTapWeldingVelocityBranches:
 class TestDecisionMatrixTraceBranches:
     """select_smart_fitting izleme (ClauseTrace) dallari."""
 
-    def _dm(self, P_val, branch_od, run_wt=14.3):
+    def _dm(self, P_val, branch_od, run_wt=14.3, branch_nps="10"):
         eng = PipelineExpertEngine(
             P_val=P_val, P_unit="Barg", F=0.72, E=1.0, T=1.0, CA_mm=1.5,
             op_type="New Construction", weld_legs={"inner": 5.0, "outer": 5.0},
@@ -210,25 +210,25 @@ class TestDecisionMatrixTraceBranches:
             branch_angle_deg=90.0,
         )
         run = {"OD_mm": 609.6, "WT_mm": run_wt, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
-        branch = {"OD_mm": branch_od, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "ASTM A106", "Grade": "Grade B", "NPS": "10"}
+        branch = {"OD_mm": branch_od, "WT_mm": 9.3, "SMYS_MPa": 245.0, "Standard": "ASTM A106", "Grade": "Grade B", "NPS": branch_nps}
         return eng.evaluate_decision_matrix(run, branch)
 
     def test_high_stress_small_branch_trace_c_d_e_j_k(self):
-        res = self._dm(100.0, 114.3)  # stres > 0.5, küçük branş
+        res = self._dm(100.0, 114.3, branch_nps="4")  # stres > 0.5, d/D = 4/24 <= 0.25
         traces = " ".join(t.get("ref", "") for rec in res["Recommendations"] for t in rec.get("ClauseTrace", []))
         for ref in ("831.4.2(c)", "831.4.2(d)", "831.4.2(e)", "831.4.2(j)", "831.4.2(k)"):
             assert ref in traces
         assert "831.4.2(i)" not in traces  # (i) yalnız orta stres bandında
 
     def test_low_stress_trace_831_4_1_g_j_k(self):
-        res = self._dm(20.0, 114.3)  # stres <= 0.2
+        res = self._dm(20.0, 114.3, branch_nps="4")  # stres <= 0.2
         traces = " ".join(t.get("ref", "") for rec in res["Recommendations"] for t in rec.get("ClauseTrace", []))
         assert "831.4.1" in traces
         for ref in ("831.4.2(g)", "831.4.2(j)", "831.4.2(k)"):
             assert ref in traces
 
     def test_full_encirclement_conservative_assumption(self):
-        res = self._dm(40.0, 406.4)  # 0.2-0.5 stres, d_ratio > 0.5 -> PAD/WELDOLET rec
+        res = self._dm(40.0, 406.4, branch_nps="16")  # 0.2-0.5 stres, d_ratio = 16/24 > 0.5 -> PAD/WELDOLET rec
         assumptions = [a for rec in res["Recommendations"] for a in rec.get("Assumptions", [])]
         assert any("full-encirclement" in a for a in assumptions)
 

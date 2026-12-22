@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version tag (e.g. v3.10.0)"
+        description: "Release version tag (e.g. v3.11.0)"
         required: true
-        default: "v3.10.0"
+        default: "v3.11.0"
 
 permissions:
   contents: read
@@ -304,6 +304,12 @@ jobs:
 
           ### 📦 Dosya Adlandırma:
           Tüm paketler sürüm numarasını içerir: `ASME_Branch_Connection_<tag>_<platform>.<uzanti>`
+
+          ### ✨ V3.11.0 Yenilikleri:
+          * **ASME B31.8-2025 Normatif Hesap Düzeltmeleri:** Basınç tutmayan `FULL ENCIRCLEMENT SLEEVE` (New Construction) için `A1 = (H − t) × d` (Mandatory Appendix F Ex. 2/2M uyumu); `d/D` oranı nominal NPS çaplarıyla (`actual_od` fallback); korozyon sonrası `d_hole` & manşon `L_zone` (Hot Tap cutter ID nominal kaldı); `±d_opening` dışındaki `w_outer` zon kırpması (`831.4.1(d)(3)`); `A4` kalınlık tavanı `min(T_s, L)` (`831.4.1(e)`); açılı branş (`β < 90°`) Pad/Saddle `OD/sin(β)` & `d_opening` projeksiyonu; Fig. I-1.1-2 dış kaynak minimum bacakları (Pad `max(M/2, 6.35)`, Saddle `min(M, H)`).
+          * **Normatif Sert FAIL & Güvenlik Kontrolleri:** Para `831.4.2(a)` (SR > 0.50 & d/D > 0.50 iken Pad/Saddle), `Hot Tap + Factory Welding Tee`, Para `831.4.2(h)` (yalnız `REINFORCING PAD`, eksenel `SADDLE` hariç), Para `831.4.2(k)(2)` (zayıf Olet), Para `831.4.2(j)` Hot Tap uç kaynak `[1.0t+gap, 1.4t+gap]` ve Para `841.1.1` New Construction basınçlı manşon `t_hoop` kontrolü, Para `831.4.2(d)`/`(g)` (Seçenek A: `P ≤ 690 kPa` muaf, üstü alan hesabı).
+          * **5 Sayfa Mimarisi (`classic`, `workbench`, `sheet`, `guided`, `steps`) & Rapor/2D Düzeltmeleri:** `DM FAIL` çökme ve `InputValidator` koruması, sidebar ↔ üst popover senkronizasyonu, Metric ↔ Imperial `_{us.system}` anahtar ve SMYS dönüşümü, gerçek `fitting_smys` aktarımı, `split_tee`/Hot Tap/`SIF`/Sour Service/Final Action detayları, `d_opening` 2D kesit ve dinamik sleeve HUD, HTML rapor `d_hole_type` & kaynak durumu düzeltmeleri, koyu tema WCAG AA kontrastı.
+          * **Doğrulama:** Mandatory Appendix F Ex. 1M & 2M regresyon testleri dahil **755 otomatik test** + **60/60 canlı senaryo**.
 
           ### ✨ V3.8.2 Yenilikleri:
           * **Split Tee & Full Encirclement Sleeve Düzeltmeleri:** Sıfır manşon boyunda `A4 = 0`, açılı (`β < 90°`) manşonda projekte `opening_od_mm`, takviye zonu dışındaki dış kaynakların `A3`'e dahil edilmemesi, Hot Tap uç kaynak/uç pah (`1.4 × t_hoop`, `≈45°`) kontrolleri ve `evaluate_pressurized_hot_tap_sleeve` fonksiyon seviyesinde ince manşon reddi.

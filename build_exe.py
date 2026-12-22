@@ -145,6 +145,7 @@ def build_pyinstaller_args(mode: str = "onefile", is_win: bool = None) -> list:
         "--hidden-import=ui.ui_update",
         "--hidden-import=ui.theme",
         "--hidden-import=ui.ui_modes",
+        "--hidden-import=ui.ui_steps",
         "--copy-metadata=streamlit",
         "--copy-metadata=plotly",
         "--noupx",  # Antivirus false positive onleyici

@@ -156,7 +156,7 @@ def render_step2_recommendations(
             p=P_val,
             p_unit=P_unit,
             f=F,
-            e=E,
+            e=f"{run_data.get('E', E):.2f}/{branch_data.get('E', E):.2f}",
             t_factor=T_factor,
             ca=_us.fmt_length(CA_mm),
             beta=f"{branch_angle_deg:.0f}",

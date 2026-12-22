@@ -12,6 +12,7 @@ from engine import (
     PipelineExpertEngine,
     FittingMaterials,
     _evaluate_selected_fitting_against_recommendations,
+    _selected_fitting_matches_recommendation,
     evaluate_sour_service_compliance,
     compare_pipe_fitting_materials,
     propose_fitting_dimensions,
@@ -33,11 +34,12 @@ def _cached_html_report(P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_te
                         branch_angle_deg, location_class, facility_type, seam_type, fitting_smys,
                         hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
                         weld_legs, pad_props, run_data, branch_data, ar,
-                        project_name, doc_no, revision, prepared_by, checked_by, approved_by, lang="tr"):
+                        project_name, doc_no, revision, prepared_by, checked_by, approved_by, lang="tr",
+                        d_hole_type="ID"):
     eng = PipelineExpertEngine(
         P_val=P_val, P_unit=P_unit, F=F, E=E, T=T_factor, CA_mm=CA_mm, op_type=op_type,
         weld_legs=weld_legs, pad_props=pad_props, design_temp=design_temp,
-        fitting_smys=fitting_smys, mill_tol_percent=mill_tol_percent,
+        fitting_smys=fitting_smys, d_hole_type=d_hole_type, mill_tol_percent=mill_tol_percent,
         thickness_basis=thickness_basis, branch_angle_deg=branch_angle_deg,
         location_class=location_class, facility_type=facility_type, seam_type=seam_type,
         hot_tap_flow_ms=hot_tap_flow_ms, hot_tap_fluid=hot_tap_fluid,
@@ -191,7 +193,13 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
     )
     em1, em2 = st.columns(2)
     em1.metric(t("ux3.exec_verdict", "Sonuç"), summary_verdict)
-    em2.metric(t("ux3.exec_margin", "Alan Marjı"), f"{margin_pct:+.1f}%")
+    _waiver = ar.get("reinf_waiver_clause")
+    em2.metric(
+        t("ux3.exec_margin", "Alan Marjı"),
+        t("analysis.exempt_short", "Muaf") if is_exempt else f"{margin_pct:+.1f}%",
+    )
+    if _waiver:
+        st.caption(f"Takviye Muafiyet Maddesi: ASME B31.8-2025 Para {_waiver} (A1–A4 bilgilendirme amaçlı korundu).")
     _first_rec = (dm_res.get("Recommendations") or [{}])[0].get("Type", "-")
     st.caption(
         t(
@@ -299,14 +307,22 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             )
         )
 
-    # Otomatik Pad Boyutlandırma Önerisi
+    # Otomatik Pad Boyutlandırma Önerisi (yasaklı bölge, Olet veya zon dışı durumlarda yanıltıcı öneri basma)
     auto_pad = ar.get("auto_pad", {})
-    if need_reinf and auto_pad.get("needed") and not ar.get("split_tee"):
-        st.warning(
-            f"💡 **Otomatik Takviye Pedi Önerisi (Auto-Size Pad):**\n"
-            f"Eksik {us.fmt_area(missing)} alanı kapatmak için gereken minimum Takviye Pedi: "
-            f"**T_pad = {us.fmt_length(auto_pad['T_pad_min'])}**, **D_pad = {us.fmt_length(auto_pad['D_pad_min'])}** (W_p = {us.fmt_length(auto_pad['W_p_min'])})."
-        )
+    _is_olet_sel = "OLET" in str(selected_fitting or "").upper()
+    if need_reinf and auto_pad.get("needed") and not ar.get("split_tee") and not _is_olet_sel and not ar.get("pad_prohibited"):
+        if auto_pad.get("exceeds_zone") or not auto_pad.get("feasible", True):
+            st.warning(
+                f"💡 **Takviye Pedi Sınır Uyarısı:** Mevcut kalınlıkta gereken genişlik (D_pad = {us.fmt_length(auto_pad['D_pad_min'])}) "
+                f"takviye bölgesi limitini (2·d_opening) veya yükseklik sınırını (L) aşıyor. "
+                f"Daha kalın bir ped veya **Full Encirclement Split Tee** değerlendirin."
+            )
+        else:
+            st.warning(
+                f"💡 **Otomatik Takviye Pedi Önerisi (Auto-Size Pad):**\n"
+                f"Eksik {us.fmt_area(missing)} alanı kapatmak için gereken minimum Takviye Pedi: "
+                f"**T_pad = {us.fmt_length(auto_pad['T_pad_min'])}**, **D_pad = {us.fmt_length(auto_pad['D_pad_min'])}** (W_p = {us.fmt_length(auto_pad['W_p_min'])})."
+            )
 
     # Ana metrikler (birim sistemi duyarlı; motor daima metric hesaplar)
     _len_txt = lambda v: us.fmt_length(v, 1)
@@ -324,19 +340,27 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
                 help="L_eff = min(L₁, L₂). A2 (branşman artı alanı) bu zon içinde sayılır. " + _len_help(ar['L_eff']))
 
     # Alan yorumu (C11)
-    if is_exempt:
+    if is_exempt and (overall_pass is not False):
         st.info(t("ux3.area_note_exempt", "Bu durum için alan telafisi gerekmez (standart ürün muafiyeti — Para 831.4.2)."))
+    elif overall_pass is False and not need_reinf:
+        st.error(ar.get("Final_Action") or "Alan yeterli görünse de tasarım/güvenlik kriterleri sağlanmadı (FAIL).")
     elif need_reinf:
         st.warning(t("ux3.area_note_missing", "{missing} eksik; pad/manşon veya daha büyük fitting gerekir.", missing=us.fmt_area(missing)))
+    elif angle_cond:
+        st.warning(t("analysis.conditional_angle", "⚠️ Koşullu Uygun (β < 85° — Bireysel Çalışma Gerekli)"))
     else:
         st.success(t("ux3.area_note_adequate", "Mevcut alan gerekli alanı {surplus} aşıyor; seçilen fitting yeterli.", surplus=us.fmt_area(a_avail - a_req)))
     st.caption(
         f"{t('ux3.area_hint_label', 'Ne yapmalı?')} "
         + (
             t("ux3.area_hint_exempt", "Ek hesap gerekmez; üretici kalifikasyonu ve basınç sınıfını doğrulayın.")
-            if is_exempt
+            if (is_exempt and overall_pass is not False)
+            else t("analysis.overall_fail_action", "Manşon kalınlığı, gerilme veya işletme limitlerini düzeltin")
+            if (overall_pass is False and not need_reinf)
             else t("ux3.area_hint_missing", "Takviye pedi/manşon boyutlandırın veya daha büyük/güçlü fitting seçin.")
             if need_reinf
+            else t("analysis.conditional_angle_action", "Alan yeterli; Para 831.4.1(l) gereği bireysel mühendislik çalışması ile doğrulayın")
+            if angle_cond
             else t("ux3.area_hint_adequate", "Hesap uygun; raporlamaya ve mühendis onayına geçebilirsiniz.")
         )
     )
@@ -476,33 +500,40 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             st.markdown("##### 🔥 Hot Tap Güvenlik & Basınç Analizi (API RP 2201 / Battelle)")
             c1, c2 = st.columns(2)
             with c1:
-                p_shell = ht.get("P_safe_shell_MPa", ht.get("P_safe_MPa", 0))
-                p_shell_str = us.fmt_pressure(p_shell) if isinstance(p_shell, (int, float)) else f"{p_shell} MPa"
+                p_barlow = ht.get("P_safe_MPa", 0)
+                p_shell = ht.get("P_safe_shell_MPa", p_barlow)
+                p_barlow_str = us.fmt_pressure(p_barlow) if isinstance(p_barlow, (int, float)) else f"{p_barlow} MPa"
                 t_eff_val = ht.get('t_effective_mm')
                 t_eff_str = us.fmt_length(t_eff_val) if isinstance(t_eff_val, (int, float)) else f"{t_eff_val} mm"
                 st.metric(
                     t("ux15.hot_tap_max_p", "Operasyon sırasında maks. basınç (P_safe)"),
-                    p_shell_str,
-                    help="P_safe = 2 × S_allow × (t_net − d_pen) / D",
+                    p_barlow_str,
+                    help="ASME / API RP 2201: P_safe = 2 × S_allow × (t_net − d_pen) / D",
                 )
                 st.caption(
                     t(
                         "ux15.hot_tap_method",
-                        "Shell DEP 31.38.60.10 / ASME B31.3: P = 2·S·E·t / (D − 2·Y·t), Y=0.4; üst sınır 7.0 MPa(g). Konservatif Barlow: {barlow}.",
-                        barlow=us.fmt_pressure(ht.get('P_safe_MPa', 0)),
+                        "Shell DEP 31.38.60.10 / ASME B31.3 (Y=0.4, tavan 7.0 MPa): {shell}. Kararı yöneten Barlow P_safe: {barlow}.",
+                        shell=us.fmt_pressure(p_shell),
+                        barlow=us.fmt_pressure(p_barlow),
                     )
                 )
                 st.metric("Etkili Kalan Kalınlık (t_eff)", t_eff_str)
                 st.metric(t("analysis.hot_tap_pressure_ratio", "Basınç Emniyet Oranı (P_safe / P_op)"), f"{ht.get('derating_ratio','-')}x")
                 op_p = ht.get("operating_pressure_MPa", 0.0)
-                if op_p > p_shell:
-                    st.info(
+                ht_pass = ht.get("pass")
+                if ht_pass is False:
+                    st.error(
                         t(
                             "ux15.hot_tap_reduce",
-                            "İşletme basıncı {op}; kaynak sırasında izin verilen maks. basınç {p}. Operasyon öncesi basıncı en az {p} değerine düşürün.",
+                            "İşletme basıncı {op}; kaynak sırasında izin verilen maks. basınç (Barlow P_safe) {p}. Operasyon öncesi basıncı en az {p} değerine düşürün.",
                             op=us.fmt_pressure(op_p),
-                            p=us.fmt_pressure(p_shell),
+                            p=us.fmt_pressure(p_barlow),
                         )
+                    )
+                elif ht.get("pass_shell") is False:
+                    st.warning(
+                        f"Barlow P_safe ({us.fmt_pressure(p_barlow)}) uygun ancak Shell DEP tavanı ({us.fmt_pressure(p_shell)}) aşılmaktadır."
                     )
                 else:
                     st.success(t("ux15.hot_tap_ok", "İşletme basıncı, kaynak sırasında izin verilen maks. basıncın altında."))
@@ -691,6 +722,7 @@ def render_analysis_results(analysis_results, dm_res, run_data, branch_data, sel
             run_data, branch_data, ar,
             proj_name, doc_no, rev_no, prep_by, checked_by, approved_by,
             lang=get_language(),
+            d_hole_type=eng_kwargs.get("d_hole_type", st.session_state.get("d_hole_type", "ID")),
         )
         run_nps_safe = _safe_filename(str(run_data.get('NPS', '') or 'run'))
         br_nps_safe = _safe_filename(str(branch_data.get('NPS', '') or 'branch'))
@@ -772,6 +804,40 @@ def render_fitting_analysis(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_typ
         _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp, run_data, branch_data, **extra_kwargs)
 
 
+def analysis_is_stale(snapshot, current) -> bool:
+    """Son hesabın girdilerinden biri `current` içindekinden farklıysa True döner."""
+    return any(k in (snapshot or {}) and snapshot[k] != v for k, v in current.items())
+
+
+def discard_stale_analysis(current) -> bool:
+    """Girdisi değişmiş sonucu siler; sildiyse True döner."""
+    if st.session_state.get("analysis_results") is None:
+        return False
+    if not analysis_is_stale(st.session_state.get("analysis_snapshot"), current):
+        return False
+    st.session_state.analysis_results = None
+    st.session_state.analysis_eng_kwargs = None
+    st.session_state["_stale_notice"] = True
+    return True
+
+
+def run_fitting_analysis(kwargs, run_data, branch_data, selected_fitting):
+    """Motoru çalıştırır, sonucu ve hesabın girdilerini session_state'e yazar."""
+    eng_args = {k: v for k, v in kwargs.items() if k not in ("T_factor", "is_sour_service")}
+    eng = PipelineExpertEngine(T=kwargs["T_factor"], lang=get_language(), **eng_args)
+    st.session_state.run_data = run_data
+    st.session_state.branch_data = branch_data
+    st.session_state.analysis_eng_kwargs = dict(kwargs)
+    st.session_state.analysis_snapshot = dict(
+        kwargs, selected_fitting=selected_fitting, run_data=run_data, branch_data=branch_data
+    )
+    with st.spinner("Hesaplanıyor..."):
+        res = eng.analyze(run_data, branch_data, selected_fitting)
+    st.session_state.analysis_results = res
+    st.session_state.step = 3
+    return res
+
+
 def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, design_temp, run_data, branch_data, **extra_kwargs):
     """Fitting seçim formunu render eden dahili fonksiyon."""
     us = UnitSystem(st.session_state.get("unit_system", "metric"))
@@ -791,7 +857,7 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
             "SADDLE (Half-Sleeve)",
             "FABRICATED BRANCH (Takviyesiz)",
         ],
-        format_func=lambda x: f"⭐ {x}" if x in recommended_types else x,
+        format_func=lambda x: f"⭐ {x}" if any(_selected_fitting_matches_recommendation(x, rt) for rt in recommended_types) else x,
         help=t("ux6.select_fitting_help", "⭐ işaretli tipler karar matrisi önerileridir. Farklı bir tip seçerseniz gerekçenizi rapora not edin."),
     )
     st.session_state.selected_fitting = selected_fitting
@@ -837,10 +903,54 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
 
     spec = get_fitting_form_spec(selected_fitting)
 
-    # Motor önerisi (Aşama 2 dinamik form varsayılanları — parite: engine.propose_fitting_dimensions)
-    sleeve_pressure_pre = st.session_state.get(
-        "sleeve_pressure_containing", extra_kwargs.get("sleeve_pressure_containing", True)
+    # Malzeme ve manşon basınç sınırı seçimlerini proposal'dan önce çözümle (sabit 240 MPa hatasını önler)
+    _is_split_tee_sel = "SPLIT TEE" in selected_fitting.upper()
+    _default_slv_press = True if (op_type == "Hot Tap" or _is_split_tee_sel) else False
+    sleeve_pressure_pre = _default_slv_press if not spec["sleeve_radio"] else bool(
+        st.session_state.get(
+            "sleeve_pressure_containing",
+            extra_kwargs.get("sleeve_pressure_containing", _default_slv_press),
+        )
     )
+    material_choices = db.get_fitting_material_choices(selected_fitting)
+    preferred_map = FittingMaterials.get_compatible_material(
+        run_data.get("Standard"), run_data.get("Grade"), design_temp
+    )
+    preferred_spec = preferred_map.get("ButtWeld") if "TEE" in selected_fitting.upper() else preferred_map.get("Forged")
+    if preferred_spec:
+        preferred_std, preferred_grade = db.parse_fitting_spec_label(preferred_spec)
+    else:
+        preferred_std, preferred_grade = "Manuel/Diğer", "Custom"
+    _cur_f_std = st.session_state.get("fs_std", preferred_std)
+    _pre_smys = 240.0
+    if _cur_f_std in material_choices:
+        _cur_grds = list(material_choices[_cur_f_std].keys())
+        _cur_f_grd = st.session_state.get("fs_grd", preferred_grade if preferred_grade in _cur_grds else _cur_grds[0])
+        if _cur_f_grd in material_choices[_cur_f_std]:
+            _pre_smys = float(material_choices[_cur_f_std][_cur_f_grd])
+    elif preferred_std in material_choices and preferred_grade in material_choices[preferred_std]:
+        _pre_smys = float(material_choices[preferred_std][preferred_grade])
+
+    # Manşon basınç sınırı (ASME B31.8-2025) — proposal'dan önce okunur
+    sleeve_pressure_containing = sleeve_pressure_pre
+    if spec["sleeve_radio"]:
+        sleeve_pressure_containing = st.radio(
+            "Manşon basınç sınırı (ASME B31.8-2025)",
+            ["basınçlı", "takviye"],
+            index=0 if sleeve_pressure_pre else 1,
+            key="sleeve_pressure_form_radio",
+            format_func=lambda x: (
+                "Basınçlı hot tap tee manşonu (uçları çevresel kaynaklı) — 831.4.2(j)"
+                if (x == "basınçlı" and op_type == "Hot Tap")
+                else "Basınçlı manşon (hoop kalınlığı) — Para 841.1.1"
+                if x == "basınçlı"
+                else "Basınç tutmayan takviye manşonu (complete encirclement) — Appendix F"
+            ),
+            help="Basınçlı: manşon basıncı taşır (Hot Tap: 831.4.2(j), Yeni İmalat: 841.1.1). Takviye: alan yöntemi (Appendix F).",
+        ) == "basınçlı"
+        st.session_state["sleeve_pressure_containing"] = sleeve_pressure_containing
+
+    # Motor önerisi (Aşama 2 dinamik form varsayılanları — parite: engine.propose_fitting_dimensions)
     try:
         proposal = _cached_fitting_dimensions(
             run=run_data,
@@ -855,8 +965,8 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
             F=F,
             E=E,
             T=T_factor,
-            fitting_smys=240.0,
-            sleeve_pressure_containing=sleeve_pressure_pre,
+            fitting_smys=_pre_smys,
+            sleeve_pressure_containing=sleeve_pressure_containing,
             branch_angle_deg=extra_kwargs.get("branch_angle_deg", 90.0),
         )
     except Exception:
@@ -879,7 +989,11 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         if spec["weld"] == "dual":
             cw1, cw2 = st.columns(2)
             w_inner_default_mm = float(weld_proposal.get("w_inner_min", 6.0) or 6.0)
-            w_outer_default_mm = float(weld_proposal.get("w_outer_min", 6.0) or 6.0)
+            w_outer_default_mm = float(
+                (weld_proposal.get("hot_tap_leg_min") if (op_type == "Hot Tap" and sleeve_pressure_containing and weld_proposal.get("hot_tap_leg_min")) else None)
+                or weld_proposal.get("w_outer_min", 6.0)
+                or 6.0
+            )
             w_inner = cw1.number_input(
                 f"İç kaynak bacak boyu (branşman - pad/header) [{us.LENGTH_UNIT[us.system]}]",
                 value=w_inner_default_mm if us.is_metric else length_mm_to_in(w_inner_default_mm),
@@ -952,45 +1066,19 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         pad_props["T_pad"] = pad_t if us.is_metric else length_in_to_mm(pad_t)
         pad_props["D_pad"] = pad_d if us.is_metric else length_in_to_mm(pad_d)
 
-    # Manşon basınç sınırı (ASME B31.8-2025) - split tee / sleeve + sidebar Hot Tap senkron
-    sleeve_pressure_containing = sleeve_pressure_pre
-    if spec["sleeve_radio"]:
-        sleeve_pressure_containing = st.radio(
-            "Manşon basınç sınırı (ASME B31.8-2025)",
-            ["basınçlı", "takviye"],
-            index=0 if sleeve_pressure_pre else 1,
-            key="sleeve_pressure_form_radio",
-            format_func=lambda x: (
-                "Basınçlı hot tap tee manşonu (uçları çevresel kaynaklı) — 831.4.2(j)"
-                if x == "basınçlı"
-                else "Basınç tutmayan takviye manşonu (complete encirclement) — 831.4.2(c)/(f)"
-            ),
-            help="Basınçlı: manşon basıncı taşır (831.4.2(j)). Takviye: alan yöntemi (Appendix F).",
-        ) == "basınçlı"
-        st.session_state["sleeve_pressure_containing"] = sleeve_pressure_containing
-
+    # Manşon basınç sınırı yukarıda proposal'dan önce okundu.
     st.markdown("#### Fitting / takviye malzemesi")
     f_std_c, f_grd_c, f_smys_c = st.columns(3)
 
     # Split Tee / Sleeve için genişletilmiş malzeme listesi (API 5L, EN P/L, A516/A537)
-    material_choices = db.get_fitting_material_choices(selected_fitting)
     mat_list = list(material_choices.keys())
     mat_list.append("Manuel/Diğer")
-
-    preferred_map = FittingMaterials.get_compatible_material(
-        run_data.get("Standard"), run_data.get("Grade"), design_temp
-    )
-    preferred_spec = preferred_map.get("ButtWeld") if "TEE" in selected_fitting.upper() else preferred_map.get("Forged")
-    if preferred_spec:
-        preferred_std, preferred_grade = db.parse_fitting_spec_label(preferred_spec)
-    else:
-        preferred_std, preferred_grade = "Manuel/Diğer", "Custom"
     default_std_index = mat_list.index(preferred_std) if preferred_std in mat_list else 0
 
     f_std = f_std_c.selectbox("Donanım standardı", mat_list, index=default_std_index, key="fs_std")
 
     if f_std == "Manuel/Diğer":
-        f_grd = f_grd_c.text_input("Grade / sınıf (isteğe bağlı)", value="Custom", key="fs_grd")
+        f_grd = f_grd_c.text_input("Grade / sınıf (isteğe bağlı)", value="Custom", key="fs_grd_custom")
         fitting_smys = f_smys_c.number_input(
             f"Manuel SMYS [{us.PRESSURE_UNIT[us.system]}]",
             value=240.0 if us.is_metric else pressure_from_mpa(240.0, "PSI"),
@@ -1046,43 +1134,14 @@ def _render_fitting_form(dm_res, P_val, P_unit, F, E, T_factor, CA_mm, op_type, 
         "d_hole_type": d_hole_type,
     }
 
-    if st.button(t("recs.btn_step2", "Adım 2: Alan hesabını tamamla"), type="primary", width="stretch"):
-        eng = PipelineExpertEngine(
-            P_val=P_val,
-            P_unit=P_unit,
-            F=F,
-            E=E,
-            T=T_factor,
-            CA_mm=CA_mm,
-            op_type=op_type,
-            weld_legs=weld_legs,
-            pad_props=pad_props,
-            design_temp=design_temp,
-            fitting_smys=fitting_smys,
-            d_hole_type=d_hole_type,
-            mill_tol_percent=extra_kwargs.get("mill_tol_percent", 12.5),
-            thickness_basis=extra_kwargs.get("thickness_basis", "nominal"),
-            branch_angle_deg=extra_kwargs.get("branch_angle_deg", 90.0),
-            location_class=extra_kwargs.get("location_class"),
-            facility_type=extra_kwargs.get("facility_type"),
-            seam_type=extra_kwargs.get("seam_type"),
-            hot_tap_flow_ms=extra_kwargs.get("hot_tap_flow_ms"),
-            hot_tap_fluid=extra_kwargs.get("hot_tap_fluid", "gas"),
-            hot_tap_d_pen_mm=extra_kwargs.get("hot_tap_d_pen_mm", 2.0),
-            sleeve_pressure_containing=st.session_state.get("sleeve_pressure_containing", extra_kwargs.get("sleeve_pressure_containing", True)),
-            lang=get_language(),
-        )
-        # Analizde kullanılan geometri ve mühendislik parametrelerini kalıcı hale getir
-        st.session_state.run_data = run_data
-        st.session_state.branch_data = branch_data
-        st.session_state.analysis_eng_kwargs = dict(st.session_state.current_eng_kwargs)
-        with st.spinner("Hesaplanıyor..."):
-            res = eng.analyze(run_data, branch_data, selected_fitting)
-        st.session_state.analysis_results = res
-        # Analiz tamamlandı → 3. adım (temiz sonuç/rapor ekranı)
-        st.session_state.step = 3
-        st.rerun()
+    discard_stale_analysis(dict(
+        st.session_state.current_eng_kwargs,
+        selected_fitting=selected_fitting, run_data=run_data, branch_data=branch_data,
+    ))
 
+    if st.button(t("recs.btn_step2", "Adım 2: Alan hesabını tamamla"), type="primary", width="stretch"):
+        run_fitting_analysis(st.session_state.current_eng_kwargs, run_data, branch_data, selected_fitting)
+        st.rerun()
 
 
 def render_whatif_comparison(ar, run_data, branch_data, selected_fitting, eng_kwargs):

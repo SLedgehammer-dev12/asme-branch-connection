@@ -61,7 +61,7 @@ report_pdf.py          → PDF hesap föyü üreticisi (ReportLab)
 fitting_database.py    → NPS/OD, schedule, malzeme, fitting boyut verileri
 ui/                    → Streamlit UI bileşenleri
 data/                  → JSON veri dosyaları (NPS, schedule, malzeme katalogları)
-tests/                 → Pytest testleri (700 test)
+tests/                 → Pytest testleri (755 test)
 reporting/             → Raporlama katmanı (HTML + PDF üreticileri)
 i18n.py                → Türkçe/İngilizce dil desteği (locales/*.json)
 cad_svg.py             → Bağımlılıksız 2D kesit şeması (SVG + PDF vektör)
@@ -72,6 +72,7 @@ docs/                  → Geliştirme dökümanları
 
 ## Sürüm Geçmişi
 
+- **v3.11.0** (2026-12-22): Kapsamlı ASME B31.8-2025 & çoklu mod UI denetimi — basınçsız `FULL ENCIRCLEMENT SLEEVE` için `A1 = (H−t)·d` (Appendix F Ex. 2M), `d/D` nominal NPS oranı (`actual_od` fallback), korozyonlu `d_hole` & manşon `L_zone`, `w_outer` zon kırpması (`831.4.1(d)(3)`), `T_s ≤ L` tavanı (`831.4.1(e)`), açılı branş pad projeksiyonu (`β < 90°`), `Fig. I-1.1-2` dış kaynak min. bacakları, `831.4.2(a)/(h)` sert FAIL, `831.4.2(j)` uç kaynak & `841.1.1` New Construction basınçlı manşon hoop kontrolü, `831.4.2(k)(2)` zayıf Olet, `831.4.2(d)/(g)` Seçenek A muafiyeti, `DM FAIL`/birim/popover/state düzeltmeleri ve Appendix F Ex. 1M & 2M regresyon testleri.
 - **v3.8.1** (2026-12-21): Motor & standart düzeltmeleri (kesirli NPS `2 1/2`/`3 1/2`, açılı Split Tee `d_opening`, Hot Tap `E_h` & `P_safe`, NACE sertlik kontrolü, `overall_pass`, RMS hidrotest & akış uyarıları), **2D/3D Hesap HUD'u ve gerçekçi 3D CAD** (Blinn-Phong aydınlatma, boru ucu pahı, ASME B16.5 flanş, 3D kaynak yakaları, açılı `β` geometri düzeltmeleri ve çakışmasız 3D etiketler), **ayarlardan seçilebilir arayüz modları** (Klasik / Kılavuzlu Sihirbaz / Canlı CAD Stüdyosu / Saha-Tablet Modu), UI/Imperial birim ve Step 3 veri akışı düzeltmeleri, atomik logbook & PyInstaller paketleme sertleştirmesi, Python 3.11 CI uyumluluk düzeltmesi ve 700 testlik genişletilmiş E2E paketi
 - **Geliştirme dalı** (2026-10-23): Normatif düzeltmeler (hidrotest 1.25/1.50, SIF d/D çarpanı kaldırıldı, DM kloz zincirleri), Step 1/2/3 state sınırı, figür/rapor cache, TR/EN i18n, imperial girişler, güvenlik sertleştirmesi, NaN/zero guard'ları, test sertleştirmesi (691 test)
 - **v3.8.0** (2026-09-22): Mimari — HTML/PDF raporlama katmanı `reporting/` paketine taşındı (engine bağımsız), Türkçe/İngilizce i18n (`locales/*.json` + sidebar dil seçici)

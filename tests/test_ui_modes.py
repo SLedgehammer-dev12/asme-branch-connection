@@ -34,6 +34,7 @@ def test_compute_live_studio_preview_for_pad_and_olet():
         op_type="New Construction", design_temp=20.0,
         run_data=_RUN, branch_data=_BRANCH,
         selected_fitting="WELDOLET / SOCKOLET / OLET",
+        fitting_smys=_RUN["SMYS_MPa"],
     )
     assert ar_olet is not None and ar_olet["is_exempt"] is True
 
@@ -69,3 +70,41 @@ def test_sheet_and_guided_stage_navigation():
     for btn_label in ("Uygun Fittingleri Gör", "Analizi Doğrula", "Raporlamaya Geç"):
         next(b for b in at2.button if btn_label in (b.label or "")).click().run()
         assert not at2.exception, f"Guided failed on {btn_label}: {at2.exception}"
+
+
+def test_ui_modes_dm_fail_does_not_crash():
+    # P <= 0 ve T > 232 C durumlarında çökme yerine DM FAIL dönmeli
+    ar_p, dm_p, _ = compute_live_studio_preview(
+        P_val=0.0, P_unit="Barg", F=0.72, E=1.0, T_factor=1.0, CA_mm=1.5,
+        op_type="New Construction", design_temp=20.0,
+        run_data=_RUN, branch_data=_BRANCH, selected_fitting="REINFORCING PAD",
+    )
+    assert ar_p is None and dm_p is not None and dm_p["status"] == "FAIL"
+
+    ar_t, dm_t, _ = compute_live_studio_preview(
+        P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T_factor=1.0, CA_mm=1.5,
+        op_type="New Construction", design_temp=260.0,
+        run_data=_RUN, branch_data=_BRANCH, selected_fitting="REINFORCING PAD",
+    )
+    assert ar_t is None and dm_t is not None and dm_t["status"] == "FAIL"
+
+
+def test_ui_modes_weak_olet_and_nonpressurized_sleeve():
+    ar_weak, _, _ = compute_live_studio_preview(
+        P_val=70.0, P_unit="Barg", F=0.72, E=1.0, T_factor=1.0, CA_mm=1.5,
+        op_type="New Construction", design_temp=20.0,
+        run_data=_RUN, branch_data=_BRANCH,
+        selected_fitting="WELDOLET / SOCKOLET / OLET",
+        fitting_smys=240.0,
+    )
+    assert ar_weak is not None and ar_weak["is_exempt"] is False and ar_weak["olet_weak_material"] is True
+
+    ar_slv, _, _ = compute_live_studio_preview(
+        P_val=50.0, P_unit="Barg", F=0.72, E=1.0, T_factor=1.0, CA_mm=0.0,
+        op_type="New Construction", design_temp=20.0,
+        run_data=_RUN, branch_data=_BRANCH,
+        selected_fitting="FULL ENCIRCLEMENT SLEEVE",
+        fitting_smys=_RUN["SMYS_MPa"],
+        sleeve_pressure_containing=False,
+    )
+    assert ar_slv is not None and ar_slv["A1"] > 0.0

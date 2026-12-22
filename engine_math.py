@@ -165,7 +165,7 @@ def evaluate_sour_service_compliance(
         h_pass = True
     else:
         h_pass = _check_nace_hardness(hardness_str)
-        if h_pass is False:
+        if h_pass is not True:
             compliant = False
     checks.append({
         "Parameter": _vmsg(lang, "Sertlik (Hardness)", "Hardness"),
@@ -377,10 +377,10 @@ def compute_branch_sif(
         h = 4.4 * (T / r2)
     elif ("PAD" in key or "SADDLE" in key) and pad_thickness_mm > 0.0:
         Te = pad_thickness_mm
-        h = ((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2)
+        h = (4.0 * (T / r2)) if Te > 1.5 * T else (((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2))
     elif "PAD" in key or "SADDLE" in key:
         Te = T  # Nominal kabul
-        h = ((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2)
+        h = (4.0 * (T / r2)) if Te > 1.5 * T else (((T + 0.5 * Te) ** 2.5) / ((T ** 1.5) * r2))
     elif is_olet:
         h = 3.3 * (T / r2)
     elif "SPLIT TEE" in key or "SLEEVE" in key or "ENCIRCLEMENT" in key:
@@ -640,15 +640,17 @@ def evaluate_complete_encirclement_reinforcement(
     Complete encirclement (tam kuşatma) takviye alanı yöntemi. Manşon takviye
     elemanı olarak değerlendirilir.
 
-    **Fig. I-1.1-3 Note (1):** Tam kuşatma (tee tipi) altında boru metali takviye
-    sayılmaz (basınç her iki taraftan etkir) → `count_pipe_metal=False` iken
-    A1 = 0 alınır. A2 (branşman cidarı fazlalığı) tek taraflı basınç altındadır ve
-    korunur.
+    **Fig. I-1.1-3 Note (1) vs Appendix F Example 2/2M:**
+    - Basınçlı tee tipi tam kuşatmada boru metali takviye sayılmaz (basınç her iki
+      taraftan etkir) → `count_pipe_metal=False` iken A1 = 0 alınır.
+    - Basınç tutmayan takviye manşonunda (Sleeve Type, New Construction) ana boru
+      basıncı taşır → `count_pipe_metal=True` iken A1 = (H - t) * d hesaplanır.
+    - A2 (branşman cidarı fazlalığı) tek taraflı basınç altındadır ve korunur.
 
         A_R     = d * t
         A1      = 0 (count_pipe_metal=False) veya (H - t) * d
         A2      = 2 * (B - t_b) * L * f_branch
-        A4      = t_sleeve * (min(L_s, 2d) - açıklık) * f_sleeve
+        A4      = min(t_sleeve, L) * (min(L_s, 2d) - açıklık) * f_sleeve
         A_avail = A1 + A2 + A3(kaynak) + A4
 
     d = açıklık uzunluğu (koşu eksenine paralel) ile branşman iç çapından büyük olanı.
@@ -669,7 +671,7 @@ def evaluate_complete_encirclement_reinforcement(
     L_s = max(0.0, sleeve_length_mm or 0.0)
 
     A_R = d * t_h
-    # Fig. I-1.1-3 Note (1): tam kuşatma altında boru metali takviye sayılmaz
+    # Fig. I-1.1-3 Note (1) yalnız basınçlı tee tipinde A1=0 ister; basınçsız manşonda (App. F Ex. 2/2M) A1=(H-t)*d
     A1 = max(0.0, H - t_h) * d if count_pipe_metal else 0.0
 
     if T_h > 0.0 and T_b > 0.0:
@@ -685,7 +687,9 @@ def evaluate_complete_encirclement_reinforcement(
     # Fiziksel açıklık: branşman OD'si verilmişse d'den büyük olanı kullan (muhafazakâr)
     opening = max(d, max(0.0, opening_od_mm or 0.0))
     member_eff_len = max(0.0, min(L_s, zone_length) - opening) if L_s > 0.0 else 0.0
-    A4 = t_s * member_eff_len * max(0.0, f_sleeve)
+    # Para 831.4.1(e): radyal takviye kalınlığı L_zone ile sınırlıdır
+    t_s_eff = min(t_s, L_zone) if L_zone > 0.0 else t_s
+    A4 = t_s_eff * member_eff_len * max(0.0, f_sleeve)
 
     A3 = max(0.0, weld_area_mm2 or 0.0)
     A_avail = A1 + A2 + A3 + A4
@@ -706,8 +710,9 @@ def evaluate_complete_encirclement_reinforcement(
         "L_zone_mm": round(L_zone, 3),
         "zone_length_mm": round(zone_length, 3),
         "member_length_effective_mm": round(member_eff_len, 3),
+        "sleeve_wt_effective_mm": round(t_s_eff, 3),
         "pass": A_avail >= A_R,
-        "clause": "ASME B31.8-2025 Para 831.4.1(b)-(g), Mandatory Appendix F (Fig. F-2.1.5-1) ve Appendix I Fig. I-1.1-3 Note (1)",
+        "clause": "ASME B31.8-2025 Para 831.4.1(b)-(g), Mandatory Appendix F (Fig. F-2.1.5-1) ve Appendix I Fig. I-1.1-3",
     }
 
 
@@ -724,6 +729,9 @@ def evaluate_pressurized_hot_tap_sleeve(
     chamfer_deg: float = 45.0,
     lang: str = "tr",
     sleeve_wt_mm: Optional[float] = None,
+    end_fillet_leg_mm: Optional[float] = None,
+    check_end_weld: bool = True,
+    clause: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     ASME B31.8-2025 Para 831.4.2(j) + Mandatory Appendix I, Fig. I-1.1-4.
@@ -756,16 +764,29 @@ def evaluate_pressurized_hot_tap_sleeve(
     hoop_ok = True if sleeve_wt_mm is None else (max(0.0, float(sleeve_wt_mm)) >= t_hoop - 1e-9)
     face_ok = True if end_face_mm is None else (max(0.0, end_face_mm) <= end_face_limit + 1e-9)
     chamfer_ok = chamfer_deg >= 45.0 - 1e-9
-    passed = (S_allow > 0.0) and hoop_ok and face_ok and chamfer_ok
+    end_weld_ok = True
+    if check_end_weld and end_fillet_leg_mm is not None:
+        wf = float(end_fillet_leg_mm)
+        end_weld_ok = (leg_min - 1e-9 <= wf <= leg_max + 1e-9)
+    passed = (S_allow > 0.0) and hoop_ok and face_ok and chamfer_ok and end_weld_ok
 
     if not hoop_ok:
         sw = max(0.0, float(sleeve_wt_mm or 0.0))
         msg = _vmsg(
             lang,
             f"Manşon et kalınlığı ({sw:.2f} mm), gereken hoop kalınlığından "
-            f"({t_hoop:.2f} mm) küçük; 831.4.2(j) sağlanmıyor.",
+            f"({t_hoop:.2f} mm) küçük; 831.4.2(j) / 841.1.1 sağlanmıyor.",
             f"Sleeve wall thickness ({sw:.2f} mm) is below required hoop thickness "
-            f"({t_hoop:.2f} mm); 831.4.2(j) is not satisfied.",
+            f"({t_hoop:.2f} mm); 831.4.2(j) / 841.1.1 is not satisfied.",
+        )
+    elif not end_weld_ok:
+        wf = float(end_fillet_leg_mm or 0.0)
+        msg = _vmsg(
+            lang,
+            f"Uç fillet kaynak bacağı ({wf:.2f} mm), ASME B31.8-2025 Para 831.4.2(j) "
+            f"aralığı ({leg_min:.2f}–{leg_max:.2f} mm = 1.0t+gap … 1.4t+gap) dışındadır.",
+            f"End fillet weld leg ({wf:.2f} mm) is outside the ASME B31.8-2025 Para 831.4.2(j) "
+            f"range ({leg_min:.2f}–{leg_max:.2f} mm = 1.0t+gap … 1.4t+gap).",
         )
     elif not face_ok:
         msg = _vmsg(
@@ -782,24 +803,32 @@ def evaluate_pressurized_hot_tap_sleeve(
             "Chamfer/bevel angle is less than about 45 degrees; 831.4.2(j)(3) is not satisfied.",
         )
     else:
-        msg = _vmsg(
-            lang,
-            f"Uç fillet kaynak bacağı {leg_min:.2f}–{leg_max:.2f} mm, etkin boğaz "
-            f"{throat_min:.2f}–{throat_max:.2f} mm; uç yüz ≤ {end_face_limit:.2f} mm. "
-            "831.4.2(j) uç kaynak/uç yüz tasarımı sağlanıyor.",
-            f"End fillet weld leg {leg_min:.2f}–{leg_max:.2f} mm, effective throat "
-            f"{throat_min:.2f}–{throat_max:.2f} mm; end face ≤ {end_face_limit:.2f} mm. "
-            "831.4.2(j) end weld/end face design is satisfied.",
-        )
+        if check_end_weld:
+            msg = _vmsg(
+                lang,
+                f"Uç fillet kaynak bacağı {leg_min:.2f}–{leg_max:.2f} mm, etkin boğaz "
+                f"{throat_min:.2f}–{throat_max:.2f} mm; uç yüz ≤ {end_face_limit:.2f} mm. "
+                "831.4.2(j) uç kaynak/uç yüz tasarımı sağlanıyor.",
+                f"End fillet weld leg {leg_min:.2f}–{leg_max:.2f} mm, effective throat "
+                f"{throat_min:.2f}–{throat_max:.2f} mm; end face ≤ {end_face_limit:.2f} mm. "
+                "831.4.2(j) end weld/end face design is satisfied.",
+            )
+        else:
+            msg = _vmsg(
+                lang,
+                f"Basınçlı manşon hoop et kalınlığı sağlanıyor (t_hoop = {t_hoop:.2f} mm, E = {E:.2f}).",
+                f"Pressurized sleeve hoop wall thickness is satisfied (t_hoop = {t_hoop:.2f} mm, E = {E:.2f}).",
+            )
 
     return {
-        "method": "pressurized_hot_tap_sleeve",
+        "method": "pressurized_hot_tap_sleeve" if check_end_weld else "pressurized_sleeve_hoop",
         "t_hoop_mm": round(t_hoop, 3),
         "S_allowable_MPa": round(S_allow, 3),
         "end_face_limit_mm": round(end_face_limit, 3),
         "end_face_mm": (round(end_face_mm, 3) if end_face_mm is not None else None),
         "end_fillet_leg_min_mm": round(leg_min, 3),
         "end_fillet_leg_max_mm": round(leg_max, 3),
+        "end_fillet_leg_entered_mm": (round(float(end_fillet_leg_mm), 3) if end_fillet_leg_mm is not None else None),
         "effective_throat_min_mm": round(throat_min, 3),
         "effective_throat_max_mm": round(throat_max, 3),
         "chamfer_deg": chamfer_deg,
@@ -809,10 +838,12 @@ def evaluate_pressurized_hot_tap_sleeve(
         "hoop_ok": hoop_ok,
         "face_ok": face_ok,
         "chamfer_ok": chamfer_ok,
+        "end_weld_ok": end_weld_ok,
+        "check_end_weld": bool(check_end_weld),
         "pass": passed,
         "status": _vmsg(lang, "UYGUN", "COMPLIANT") if passed else _vmsg(lang, "YETERSİZ", "INSUFFICIENT"),
         "recommendation": msg,
-        "clause": "ASME B31.8-2025 Para 831.4.2(j)(1)-(3) ve Mandatory Appendix I, Fig. I-1.1-4",
+        "clause": clause or "ASME B31.8-2025 Para 831.4.2(j)(1)-(3) ve Mandatory Appendix I, Fig. I-1.1-4",
     }
 
 

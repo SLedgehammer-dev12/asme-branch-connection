@@ -29,6 +29,7 @@ from ui.ui_modes import (
     render_sheet_mode,
     render_workbench_mode,
 )
+from ui.ui_steps import render_steps_mode
 from logs.logbook_manager import LogbookManager
 
 def _apply_pipe_widget_state(data, std_key, grade_key, nps_key, wt_key, seam_key):
@@ -174,8 +175,12 @@ _preapply_saved_inputs()
 
 # --- SIFIRLAMA (?reset=1): hesaplama durumunu temizle, aynı sayfada kal ---
 if st.query_params.get("reset") == "1":
-    for _key in ("dm_results", "analysis_results", "eng_kwargs", "analysis_eng_kwargs", "run_data", "branch_data"):
-        st.session_state[_key] = None
+    for _key in (
+        "dm_results", "analysis_results", "eng_kwargs", "analysis_eng_kwargs",
+        "analysis_snapshot", "run_data", "branch_data", "_modes_last_inputs",
+        "selected_fitting", "sheet_chapter", "guided_stage", "steps_page",
+    ):
+        st.session_state.pop(_key, None)
     st.session_state.step = 1
     st.query_params.clear()
     st.rerun()
@@ -185,6 +190,7 @@ icon_file = asset_path("assets/app_icon.png")
 st.set_page_config(
     page_title=f"{APP_NAME} {__version_label__}",
     layout="wide",
+    initial_sidebar_state="collapsed" if get_ui_mode() != "classic" else "auto",
     page_icon=icon_file if os.path.exists(icon_file) else "⚡",
 )
 
@@ -204,7 +210,7 @@ if _active_ui_mode == "classic":
 
 **Terimler**
 - **A_req / A_avail:** Gerekli / mevcut takviye alanı.
-- **d/D:** Branşman çapının ana hat çapına oranı (karar matrisi bölgesini belirler).
+- **d/D:** Branşman nominal çapının (NPS) ana hat nominal çapına oranı (Table 831.4.2-1 karar matrisi bölgesini belirler; özel OD'de dış çap oranı kullanılır).
 - **Gerilme oranı:** Hoop gerilmesi / SMYS (yüksek = daha kritik).
 - **L_eff:** Etkin takviye zonu uzunluğu.
 - **SIF:** Gerilme yoğunlaşma faktörü.
@@ -251,6 +257,7 @@ def _render_sidebar(
                 "run_data": sb_run_data,
                 "branch_data": sb_branch_data,
             }
+            data = {key: value for key, value in data.items() if value is not None}
             json_data = json.dumps(data, indent=4, ensure_ascii=False)
             st.download_button(
                 label="JSON Dosyasını İndir",
@@ -273,8 +280,12 @@ def _render_sidebar(
                     else:
                         st.session_state.saved_inputs = sanitized
                         st.session_state.step = 1
+                        st.session_state.sheet_chapter = 1
+                        st.session_state.guided_stage = 1
+                        st.session_state.pop("_modes_last_inputs", None)
                         st.session_state.dm_results = None
                         st.session_state.analysis_results = None
+                        st.session_state.analysis_snapshot = None
                         st.rerun()
                 except json.JSONDecodeError:
                     st.error("Geçersiz JSON dosyası.")
@@ -319,8 +330,12 @@ def _render_sidebar(
                             sanitized_entry, _ = validate_saved_inputs(raw_entry_inputs)
                             st.session_state.saved_inputs = sanitized_entry
                             st.session_state.step = 1
+                            st.session_state.sheet_chapter = 1
+                            st.session_state.guided_stage = 1
+                            st.session_state.pop("_modes_last_inputs", None)
                             st.session_state.dm_results = None
                             st.session_state.analysis_results = None
+                            st.session_state.analysis_snapshot = None
                             st.rerun()
 
         col1, col2 = st.columns(2)
@@ -491,6 +506,9 @@ def run_application(
 
 
 # --- MAIN EXECUTION ---
+if st.session_state.pop("_stale_notice", False):
+    st.info(t("ux16.stale_removed"))
+
 if _active_ui_mode == "classic":
     sb_run_data = st.session_state.run_data
     sb_branch_data = st.session_state.branch_data
@@ -507,15 +525,15 @@ if _active_ui_mode == "classic":
             hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
         ) = render_technical_inputs()
 
+    run_data, branch_data, d_hole_type = render_pipe_inputs()
+
     _render_sidebar(
         design_temp, op_type, P_val, P_unit, F, E, T_factor, CA_mm,
         mill_tol_percent, thickness_basis, branch_angle_deg, is_sour_service,
         facility_type, seam_type, location_class,
         hot_tap_flow_ms, hot_tap_fluid, hot_tap_d_pen_mm, sleeve_pressure_containing,
-        sb_run_data, sb_branch_data,
+        run_data, branch_data,
     )
-
-    run_data, branch_data, d_hole_type = render_pipe_inputs()
 
     if st.session_state.pop("_loaded_notice", False):
         st.info(t("ux11.loaded", "Yüklenen girdiler uygulandı."))
@@ -533,6 +551,7 @@ else:
         "workbench": render_workbench_mode,
         "sheet": render_sheet_mode,
         "guided": render_guided_mode,
+        "steps": render_steps_mode,
     }
     _mode_fn = _mode_dispatch.get(_active_ui_mode, render_guided_mode)
     tech_tuple, run_data, branch_data, d_hole_type = _mode_fn(

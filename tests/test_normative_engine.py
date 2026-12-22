@@ -686,6 +686,266 @@ class TestSplitTeeAuditFixes:
         assert any(m["level"] == "warning" and "sockolet" in m["text"].lower() for m in res_large["messages"])
 
 
+class TestPeerReviewAndAppendixF:
+    """ASME B31.8 Mandatory Appendix F (1M & 2M) ve 13 peer-review kuralının regresyon testleri."""
+
+    def test_appendix_f_example_1m_reinforcing_pad(self):
+        run = {"OD_mm": 609.6, "WT_mm": 7.925, "SMYS_MPa": 317.16, "Standard": "API 5L", "Grade": "X46", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.179, "SMYS_MPa": 241.32, "Standard": "API 5L", "Grade": "Grade B", "NPS": "8"}
+        eng = PipelineExpertEngine(
+            P_val=5.3279, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction",
+            weld_legs={"inner": 6.35, "outer": 6.35},
+            pad_props={"has_pad": True, "T_pad": 7.925, "D_pad": 359.0},
+            design_temp=20.0, fitting_smys=317.16,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert res["A_req"] == pytest.approx(1441.7, rel=0.01)
+        assert res["A1"] == pytest.approx(164.8, rel=0.01)
+        assert res["A2"] == pytest.approx(146.8, rel=0.02)
+        assert res["A3"] == pytest.approx(80.7, rel=0.01)
+        assert res["A4"] == pytest.approx(1108.9, rel=0.01)
+        assert res["Need_Reinf"] is False
+        assert res["overall_pass"] is True
+
+    def test_appendix_f_example_2m_full_encirclement_sleeve(self):
+        run = {"OD_mm": 609.6, "WT_mm": 7.925, "SMYS_MPa": 317.16, "Standard": "API 5L", "Grade": "X46", "NPS": "24"}
+        branch = {"OD_mm": 406.4, "WT_mm": 7.925, "SMYS_MPa": 241.32, "Standard": "API 5L", "Grade": "Grade B", "NPS": "16"}
+        eng = PipelineExpertEngine(
+            P_val=5.3279, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction",
+            weld_legs={"inner": 6.35, "outer": 0.0},
+            pad_props={"has_pad": True, "T_pad": 7.925, "D_pad": 711.2},
+            design_temp=20.0, fitting_smys=317.16,
+            sleeve_pressure_containing=False,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="FULL ENCIRCLEMENT SLEEVE")
+        assert res["A_req"] == pytest.approx(2777.6, rel=0.01)
+        assert res["A1"] == pytest.approx(317.5, rel=0.01)
+        assert res["A2"] == pytest.approx(52.5, rel=0.03)
+        assert res["A3"] == pytest.approx(40.3, rel=0.01)
+        assert res["A4"] == pytest.approx(2414.0, rel=0.01)
+        assert res["Need_Reinf"] is False
+        assert res["overall_pass"] is True
+        assert res["complete_encirclement"]["count_pipe_metal"] is True
+
+    def test_para_831_4_2_a_prohibits_pad_and_saddle_and_hot_tap_factory_tee(self):
+        run = {"OD_mm": 609.6, "WT_mm": 14.3, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 406.4, "WT_mm": 12.7, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "16"}
+        for ft in ("REINFORCING PAD", "SADDLE (Half-Sleeve)"):
+            eng = PipelineExpertEngine(
+                P_val=9.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+                op_type="New Construction", weld_legs={"inner": 8.0, "outer": 8.0},
+                pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 780.0},
+                design_temp=20.0, fitting_smys=360.0,
+            )
+            res = eng.analyze(run, branch, selected_fitting_type=ft)
+            assert res["pad_prohibited"] is True
+            assert res["overall_pass"] is False
+
+        eng_ht = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="Hot Tap", weld_legs={"inner": 0.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=360.0,
+        )
+        res_ht = eng_ht.analyze(run, branch, selected_fitting_type="WELDING TEE (Factory)")
+        assert res_ht["hot_tap_factory_tee_prohibited"] is True
+        assert res_ht["is_exempt"] is False
+        assert res_ht["overall_pass"] is False
+
+    def test_para_831_4_2_h_pad_only_not_saddle(self):
+        run = {"OD_mm": 323.9, "WT_mm": 12.7, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "12"}
+        branch = {"OD_mm": 273.1, "WT_mm": 12.7, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "10"}
+        # Half circumference = pi * 323.9 / 2 = 508.8 mm < 560 mm
+        eng_pad = PipelineExpertEngine(
+            P_val=4.0, P_unit="MPa", F=0.50, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 8.0, "outer": 8.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 560.0},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        r_pad = eng_pad.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert r_pad["pad_exceeds_half_circ"] is True
+        assert r_pad["overall_pass"] is False
+
+        eng_sad = PipelineExpertEngine(
+            P_val=4.0, P_unit="MPa", F=0.50, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 8.0, "outer": 8.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 560.0},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        r_sad = eng_sad.analyze(run, branch, selected_fitting_type="SADDLE (Half-Sleeve)")
+        assert r_sad["pad_exceeds_half_circ"] is False
+
+    def test_para_831_4_1_e_caps_thick_pad_and_sleeve_in_a4(self):
+        run = {"OD_mm": 609.6, "WT_mm": 6.35, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "8"}
+        eng = PipelineExpertEngine(
+            P_val=4.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 45.0, "D_pad": 245.0},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        # L_eff = 2.5 * 6.35 = 15.875 mm < T_pad = 45 mm
+        expected_a4 = 2.0 * res["W_p"] * (2.5 * 6.35) * 1.0
+        assert res["A4"] == pytest.approx(expected_a4, rel=1e-3)
+
+    def test_para_831_4_1_d3_outer_weld_clipped_and_angled_pad_projection(self):
+        run = {"OD_mm": 609.6, "WT_mm": 9.53, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "24"}
+        branch = {"OD_mm": 219.1, "WT_mm": 8.18, "SMYS_MPa": 360.0, "Standard": "API 5L", "Grade": "X52", "NPS": "8"}
+        # D_pad = 500 > 2*d_hole (405.48) -> dış kaynak tamamen zon dışında
+        eng = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 12.0},
+            pad_props={"has_pad": True, "T_pad": 8.0, "D_pad": 500.0},
+            design_temp=20.0, fitting_smys=360.0,
+        )
+        res = eng.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert res["A3"] == pytest.approx(2.0 * 0.5 * 6.0 ** 2, rel=1e-6)
+
+        # β = 45°: OD_b / sin(45°) = 309.85 mm > D_pad = 300 mm -> A4 == 0
+        eng_ang = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 6.0},
+            pad_props={"has_pad": True, "T_pad": 12.0, "D_pad": 300.0},
+            design_temp=20.0, fitting_smys=360.0, branch_angle_deg=45.0,
+        )
+        res_ang = eng_ang.analyze(run, branch, selected_fitting_type="REINFORCING PAD")
+        assert res_ang["A4"] == 0.0
+
+    def test_hot_tap_end_weld_831_4_2_j_and_new_construction_841_1_1(self):
+        run = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 415.0, "Standard": "API 5L", "Grade": "X60", "NPS": "24"}
+        branch = {"OD_mm": 323.85, "WT_mm": 9.53, "SMYS_MPa": 415.0, "Standard": "API 5L", "Grade": "X60", "NPS": "12"}
+
+        # Hot Tap pressurized Split Tee: w_outer = 0 -> FAIL
+        eng_bad = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.60, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="Hot Tap", weld_legs={"inner": 8.0, "outer": 0.0},
+            pad_props={"has_pad": True, "T_pad": 16.0, "D_pad": 700.0},
+            design_temp=20.0, fitting_smys=415.0, sleeve_pressure_containing=True,
+        )
+        r_bad = eng_bad.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert r_bad["hot_tap_sleeve"]["end_weld_ok"] is False
+        assert r_bad["overall_pass"] is False
+
+        # Hot Tap pressurized Split Tee: w_outer = 14.0 mm (1.0t=12.7 <= 14 <= 1.4t=17.78) -> end_weld_ok True
+        eng_ok = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.60, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="Hot Tap", weld_legs={"inner": 8.0, "outer": 14.0},
+            pad_props={"has_pad": True, "T_pad": 16.0, "D_pad": 700.0},
+            design_temp=20.0, fitting_smys=415.0, sleeve_pressure_containing=True,
+        )
+        r_ok = eng_ok.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert r_ok["hot_tap_sleeve"]["end_weld_ok"] is True
+
+        # New Construction pressurized Split Tee: thin 3 mm wall fails Para 841.1.1 hoop check
+        eng_nc = PipelineExpertEngine(
+            P_val=9.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 8.0, "outer": 8.0},
+            pad_props={"has_pad": True, "T_pad": 3.0, "D_pad": 900.0},
+            design_temp=20.0, fitting_smys=415.0, sleeve_pressure_containing=True,
+        )
+        r_nc = eng_nc.analyze(run, branch, selected_fitting_type="SPLIT TEE")
+        assert r_nc["hot_tap_sleeve"] is not None
+        assert r_nc["hot_tap_sleeve"]["hoop_ok"] is False
+        assert r_nc["overall_pass"] is False
+
+    def test_weak_olet_fig_i_1_1_2_and_nominal_d_ratio_and_waivers(self):
+        from engine import evaluate_minimum_weld_sizes, propose_fitting_dimensions
+
+        # Fig. I-1.1-2: Pad W2 = max(M/2, 6.35), Saddle W3 = min(M, H)
+        w_pad = evaluate_minimum_weld_sizes(wt_b_net=8.0, T_pad=20.0, has_pad=True, header_nominal_wt_mm=12.0, fitting_type="REINFORCING PAD")
+        assert w_pad["w_outer_min"] == 10.0
+        w_sad = evaluate_minimum_weld_sizes(wt_b_net=8.0, T_pad=20.0, has_pad=True, header_nominal_wt_mm=12.0, fitting_type="SADDLE (Half-Sleeve)")
+        assert w_sad["w_outer_min"] == 12.0
+
+        # Weak Olet: 450 MPa run + 170 MPa olet -> 831.4.2(k)(2) revocation
+        run_h = {"OD_mm": 609.6, "WT_mm": 12.7, "SMYS_MPa": 450.0, "Standard": "API 5L", "Grade": "X65", "NPS": "24"}
+        br_h = {"OD_mm": 168.3, "WT_mm": 7.11, "SMYS_MPa": 450.0, "Standard": "API 5L", "Grade": "X65", "NPS": "6"}
+        eng_w = PipelineExpertEngine(
+            P_val=6.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=170.0,
+        )
+        r_w = eng_w.analyze(run_h, br_h, selected_fitting_type="WELDOLET / SOCKOLET / OLET")
+        assert r_w["olet_weak_material"] is True
+        assert r_w["is_exempt"] is False
+        assert r_w["overall_pass"] is False
+
+        # Nominal d/D vs actual_od fallback
+        eng_n = PipelineExpertEngine(
+            P_val=3.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 6.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=450.0,
+        )
+        r_nom = eng_n.evaluate_decision_matrix(run_h, {**br_h, "OD_mm": 323.85, "NPS": "12"})
+        assert r_nom["d_ratio"] == pytest.approx(0.5, rel=1e-9)
+        assert r_nom["d_ratio_basis"] == "nominal_nps"
+        r_cust = eng_n.evaluate_decision_matrix({**run_h, "NPS": "Manuel 609.6mm"}, {**br_h, "OD_mm": 323.85, "NPS": "Manuel 323.85mm"})
+        assert r_cust["d_ratio"] == pytest.approx(323.85 / 609.6, rel=1e-9)
+        assert r_cust["d_ratio_basis"] == "actual_od"
+
+        # 831.4.2(d) waiver (NPS <= 2, d/D <= 0.25) vs 2"x2" (d/D = 1.0)
+        br_2 = {"OD_mm": 60.3, "WT_mm": 3.91, "SMYS_MPa": 241.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "2"}
+        r_d = eng_n.analyze(run_h, br_2, selected_fitting_type="FABRICATED BRANCH (Takviyesiz)")
+        assert r_d["reinf_waiver_clause"] == "831.4.2(d)"
+        assert r_d["Need_Reinf"] is False
+
+        run_2 = {"OD_mm": 60.3, "WT_mm": 3.91, "SMYS_MPa": 241.0, "Standard": "API 5L", "Grade": "Grade B", "NPS": "2"}
+        r_2x2 = eng_n.analyze(run_2, br_2, selected_fitting_type="FABRICATED BRANCH (Takviyesiz)")
+        assert r_2x2["reinf_waiver_clause"] is None
+
+        # 831.4.2(g) Seçenek A: P <= 0.69 MPa waives (retaining A1..A4), P > 0.69 does NOT waive
+        eng_g_low = PipelineExpertEngine(
+            P_val=0.5, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 5.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=241.0,
+        )
+        r_g_low = eng_g_low.analyze(run_h, {**br_h, "OD_mm": 219.1, "NPS": "8"}, selected_fitting_type="FABRICATED BRANCH (Takviyesiz)")
+        assert r_g_low["reinf_waiver_clause"] == "831.4.2(g)"
+        assert r_g_low["Need_Reinf"] is False
+        assert r_g_low["A1"] > 0.0
+
+        eng_g_hi = PipelineExpertEngine(
+            P_val=2.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": 5.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=241.0,
+        )
+        r_g_hi = eng_g_hi.analyze(run_h, {**br_h, "OD_mm": 219.1, "NPS": "8"}, selected_fitting_type="FABRICATED BRANCH (Takviyesiz)")
+        assert r_g_hi["reinf_waiver_clause"] is None
+
+        # Invalid inputs fail fast
+        eng_neg = PipelineExpertEngine(
+            P_val=5.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+            op_type="New Construction", weld_legs={"inner": -5.0, "outer": 0.0},
+            pad_props={"has_pad": False}, design_temp=20.0, fitting_smys=450.0,
+        )
+        assert eng_neg.analyze(run_h, br_h, selected_fitting_type="REINFORCING PAD")["status"] == "FAIL"
+
+        # propose_fitting_dimensions -> analyze() parity check (Pad + non-pressurized Sleeve)
+        dm_p = eng_n.evaluate_decision_matrix(run_h, {**br_h, "OD_mm": 273.0, "WT_mm": 9.27, "NPS": "10"})
+        for ft, slv_p in (("REINFORCING PAD", False), ("FULL ENCIRCLEMENT SLEEVE", False), ("SPLIT TEE", True)):
+            prop = propose_fitting_dimensions(
+                run_h, {**br_h, "OD_mm": 273.0, "WT_mm": 9.27, "NPS": "10"}, dm_p,
+                selected_fitting=ft, pad_props={"has_pad": True}, op_type="New Construction",
+                P_mpa=3.0, F=0.72, E=1.0, T=1.0, fitting_smys=450.0,
+                sleeve_pressure_containing=slv_p,
+            )
+            t_rec = (prop.get("sleeve") or {}).get("T_recommended_mm") or (prop.get("pad") or {}).get("T_pad_min") or 10.0
+            d_rec = (prop.get("sleeve") or {}).get("L_sleeve_min_mm") or (prop.get("pad") or {}).get("D_pad_min") or 400.0
+            w_in = prop["weld"]["w_inner_min"]
+            w_out = prop["weld"]["w_outer_min"]
+            eng_chk = PipelineExpertEngine(
+                P_val=3.0, P_unit="MPa", F=0.72, E=1.0, T=1.0, CA_mm=0.0,
+                op_type="New Construction", weld_legs={"inner": w_in, "outer": w_out},
+                pad_props={"has_pad": True, "T_pad": t_rec + 0.5, "D_pad": d_rec},
+                design_temp=20.0, fitting_smys=450.0, sleeve_pressure_containing=slv_p,
+            )
+            r_chk = eng_chk.analyze(run_h, {**br_h, "OD_mm": 273.0, "WT_mm": 9.27, "NPS": "10"}, selected_fitting_type=ft)
+            assert r_chk["overall_pass"] is True, f"Parity failed for {ft}: {r_chk}"
+
+
+
 
 
 

@@ -261,9 +261,21 @@ def _render_calc_hud(
     elif is_sleeve or st_info is not None:
         t_slv = (st_info or {}).get("T_sleeve_mm", pad_props.get("T_pad"))
         l_slv = (st_info or {}).get("sleeve_length_mm", pad_props.get("D_pad"))
-        press_lbl = "Basınçlı 831.4.2(j)" if (st_info or {}).get("sleeve_pressure_containing") else "Takviye (Appendix F)"
+        _is_press = bool((st_info or {}).get("sleeve_pressure_containing"))
+        _a1_rsn = (st_info or {}).get("a1_reason") or (ar.get("area_details") or {}).get("a1_reason", "")
+        _pe = (st_info or {}).get("pressurized") or {}
+        if _is_press:
+            press_lbl = "Basınçlı 831.4.2(j)" if _pe.get("check_end_weld", True) else "Basınçlı 841.1.1"
+        else:
+            press_lbl = "Takviye (Appendix F)"
+        if _a1_rsn == "app_f_sleeve" or float(ar.get("A1", 0) or 0) > 0:
+            a1_lbl = f"A1={_n(ar.get('A1'), 0)} mm²"
+        elif _a1_rsn == "hot_tap_conservative":
+            a1_lbl = "A1=0 (Hot Tap)"
+        else:
+            a1_lbl = "A1=0 (Note 1)"
         row2 = (
-            f"{press_lbl} | A1=0 (Note 1) | A_req={_n(a_req, 0)} vs A_avail={_n(a_avail, 0)} mm² | "
+            f"{press_lbl} | {a1_lbl} | A_req={_n(a_req, 0)} vs A_avail={_n(a_avail, 0)} mm² | "
             f"T_s={_n(t_slv, 1)} mm · L_s={_n(l_slv, 0)} mm"
         )
     else:
@@ -382,6 +394,8 @@ def build_section_svg(
     y_bot_h = -r_h_out
 
     r_hole = d_hole / 2.0
+    d_opening = float(ar.get("d_opening", d_hole) or d_hole)
+    r_opening = d_opening / 2.0
     r_b_out = branch_od / 2.0
     r_b_in = max(1.0, r_b_out - wt_b)
     r_b_proj = r_b_out / max(sin_b, 1e-6)
@@ -435,11 +449,11 @@ def build_section_svg(
         _C_STEEL_FILL, _C_STEEL_STROKE, 1.4,
     )
     fig.poly(
-        [(-x_span, y_top_h), (-r_hole, y_top_h), (-r_hole, y_top_in), (-x_span, y_top_in)],
+        [(-x_span, y_top_h), (-r_opening, y_top_h), (-r_opening, y_top_in), (-x_span, y_top_in)],
         _C_STEEL_FILL, _C_STEEL_STROKE, 1.4,
     )
     fig.poly(
-        [(r_hole, y_top_h), (x_span, y_top_h), (x_span, y_top_in), (r_hole, y_top_in)],
+        [(r_opening, y_top_h), (x_span, y_top_h), (x_span, y_top_in), (r_opening, y_top_in)],
         _C_STEEL_FILL, _C_STEEL_STROKE, 1.4,
     )
 
@@ -568,12 +582,12 @@ def build_section_svg(
                 bp(s0_ex, x_ex),
             ], _C_A2_FILL, _C_A2_STROKE, 1.0)
 
-    # Takviye Zonu sınırı (kesikli çerçeve: ±d_hole, y_top_h + L_eff * sin(β))
-    if L_eff > 1.0 and d_hole > 1.0:
+    # Takviye Zonu sınırı (kesikli çerçeve: ±d_opening, y_top_h + L_eff * sin(β))
+    if L_eff > 1.0 and d_opening > 1.0:
         z_top = y_top_h + L_eff * max(sin_b, 0.5)
-        fig.line((-d_hole, y_top_h), (-d_hole, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
-        fig.line((d_hole, y_top_h), (d_hole, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
-        fig.line((-d_hole, z_top), (d_hole, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
+        fig.line((-d_opening, y_top_h), (-d_opening, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
+        fig.line((d_opening, y_top_h), (d_opening, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
+        fig.line((-d_opening, z_top), (d_opening, z_top), _C_DIM_FAINT, 0.85, dash="4 3")
 
     # ------------------------------------------------------------------
     # 7. A3 — kaynak metali (turuncu üçgen filletler; pad/header yatay yüzeyine oturur)

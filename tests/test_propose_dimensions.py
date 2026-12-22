@@ -87,6 +87,7 @@ def test_propose_exempts_standard_products():
         p = propose_fitting_dimensions(
             run, br, dm, d_hole_type="ID", selected_fitting=ft,
             weld_legs={"inner": 6.0, "outer": 0.0}, pad_props={"has_pad": False},
+            fitting_smys=run["SMYS_MPa"],
         )
         assert p["is_exempt"] is True, ft
         assert "pad" not in p
